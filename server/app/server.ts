@@ -33,7 +33,6 @@ import methodOverride from 'method-override';
 import * as path from 'path';
 import baseLog4jsConfig from '../log4js.json' with { type: 'json' };
 import serverConfig from '../server-config.json' with { type: 'json' };
-import { LogMiddleware } from './middlewares/LogMiddleware.js';
 import { ProfileFactoryLoader } from './profiles/profile.factory.loader.js';
 import { ConfigService } from './services/config/ConfigService.js';
 import { KeycloakService } from './services/keycloak/KeycloakService.js';
@@ -105,9 +104,6 @@ const baseURL = process.env.BASE_URL ?? '/';
         ignoreUrlPatterns: ['/rest/*'],
         disableRoutesSummary: isProduction
     },
-    middlewares: [
-        LogMiddleware,
-    ],
 })
 export class Server implements BeforeRoutesInit, OnInit, OnReady {
 

@@ -29,7 +29,6 @@
     "@bbob/preset-html5": "^4.4.1",
     "@rdfjs/types": "^2.0.1",
     "@tsed/common": "^8.44.3",
-    "@tsed/components-scan": "^8.44.3",
     "@tsed/core": "^8.44.3",
     "@tsed/di": "^8.44.3",
     "@tsed/exceptions": "^8.44.3",
