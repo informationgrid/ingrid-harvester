@@ -217,6 +217,6 @@ Clear `events` in `beforeEach` and assert on it after each call.
 | Step | Tool |
 |------|------|
 | Production build | `tsc` → `build/` |
-| Dev server | nodemon + SWC (`@swc-node/register`) |
+| Dev server | `node --watch` + SWC (`@swc-node/register`) |
 | Asset copy | `copyfiles` (JSON, SQL, XML, RDF → `build/`) |
 | Client | `ng build` / `ng build --configuration production` |

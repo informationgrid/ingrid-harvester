@@ -1,9 +1,0 @@
-{
-  "exec": "node --import @swc-node/register/esm-register --enable-source-maps app/index.ts",
-  "watch": [
-    "app/**/*.ts"
-  ],
-  "events": {
-    "start": "echo 'Starting project with nodemon...'"
-  }
-}
