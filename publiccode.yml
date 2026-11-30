@@ -1,0 +1,82 @@
+# This repository adheres to the publiccode.yml standard by including this
+# metadata file that makes public software easily discoverable.
+# More info at https://github.com/italia/publiccode.yml
+
+publiccodeYmlVersion: '0.3'
+categories:
+  - geographic-information-systems
+  - open-data
+  - data-collection
+
+description:
+  de:
+    screenshots: []
+    features:
+      - Automatisiertes Harvesten von Metadaten aus unterschiedlichen Quellen wie CSW, WFS, OAI-PMH, CKAN, DCAT-AP, JSON und SPARQL (profilabhängig).
+      - Konfiguration von Harvesting-Zeitplänen, Filtern und Katalogzuordnungen.
+      - Bereitstellung der geharvesteten Daten in Elasticsearch-Indizes sowie CSW- und Piveau-Katalogen.
+      - Verwaltung und Überwachung von Harvesting-Läufen über eine webbasierte Administrationsoberfläche.
+    longDescription: >
+      Der InGrid Harvester ist eine eigenständige Komponente der
+      [InGrid-Softwarefamilie](https://opencode.de/de/software/in-grid-10691),
+      einer leistungsfähigen und flexiblen Softwarelösung für die Erfassung,
+      Verwaltung und Bereitstellung von Daten und Metadaten, entwickelt und
+      permanent gepflegt im Rahmen einer Bund-Länder-Verwaltungskooperation.
+
+
+      Der Harvester kann je nach Konfiguration Daten aus unterschiedlichen
+      Quellen abrufen. Dazu zählen unter anderem CSW- und WFS-Dienste, OAI-PMH-
+      Schnittstellen, CKAN- und DCAT-AP-Kataloge sowie JSON- und SPARQL-Endpunkte.
+      Die Daten können gefiltert und über profilspezifische Transformationen angepasst
+      werden. Anschließend lassen sie sich in konfigurierten Elasticsearch-Indizes,
+      CSW-Servern oder Piveau-Katalogen bereitstellen. Harvesting-Läufe können
+      geplant, über die Weboberfläche verwaltet und überwacht werden. Auch eine
+      Deduplizierung über verschiedene Quellen hinweg wird unterstützt.
+
+
+      Weiterführende Links:
+
+      - [Dokumentation](https://ingrid-oss.eu/latest/components/harvester/)
+      
+      - [Infos zum Projekt](https://ingrid-oss.eu/latest/contributing/organisation/)
+
+      - [Projektpartner](https://ingrid-oss.eu/latest/contributing/partner/)
+    shortDescription: >
+      Eigenständige Komponente zum Harvesten von Daten aus unterschiedlichen Quellen und zur Bereitstellung in Elasticsearch-, CSW- und Piveau-Katalogen.
+    genericName: Daten-Harvester
+
+developmentStatus: stable
+intendedAudience:
+  countries:
+    - DE
+  scope:
+    - environment
+    - government
+landingURL: 'https://ingrid-oss.eu/8.5.0/components/harvester/'
+legal:
+  license: EUPL-1.2
+  mainCopyrightOwner: wemove digital solutions GmbH
+  repoOwner: wemove digital solutions GmbH
+localisation:
+  availableLanguages:
+    - de
+  localisationReady: true
+maintenance:
+  contacts:
+    - name: Niedersächsisches Ministerium für Umwelt, Energie und Klimaschutz
+      email: vkooopuis@informationgrid.eu
+  contractors:
+    - name: wemove digital solutions GmbH
+      email: contact@wemove.com
+      until: '2027-01-01'
+      website: 'https://www.wemove.com'
+  type: contract
+name: InGrid Harvester
+applicationSuite: InGrid
+platforms:
+  - web
+releaseDate: '2026-10-09'
+softwareType: standalone/web
+softwareVersion: '8.5.0'
+url: 'https://gitlab.opencode.de/informationgrid/ingrid-harvester'
+logo: 'publiccode_ingrid_logo.svg'
