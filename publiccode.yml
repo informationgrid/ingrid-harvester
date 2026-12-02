@@ -4,15 +4,14 @@
 
 publiccodeYmlVersion: '0.3'
 categories:
-  - geographic-information-systems
-  - open-data
   - data-collection
+  - geographic-information-systems
 
 description:
   de:
     screenshots: []
     features:
-      - Automatisiertes Harvesten von Metadaten aus unterschiedlichen Quellen wie CSW, WFS, OAI-PMH, CKAN, DCAT-AP, JSON und SPARQL (profilabhängig).
+      - Automatisiertes Harvesting von geographischen, Open-Data- und weiteren Metadaten aus unterschiedlichen Quellen wie CSW, WFS, OAI-PMH, CKAN, DCAT-AP, JSON und SPARQL (profilabhängig).
       - Konfiguration von Harvesting-Zeitplänen, Filtern und Katalogzuordnungen.
       - Bereitstellung der geharvesteten Daten in Elasticsearch-Indizes sowie CSW- und Piveau-Katalogen.
       - Verwaltung und Überwachung von Harvesting-Läufen über eine webbasierte Administrationsoberfläche.
