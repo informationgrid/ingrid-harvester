@@ -70,46 +70,13 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
      * Gather all metadata from configured aliases that are used for InGrid-wide deduplication.
      *
      * @param transactionHandle
-     * @param settings
+     * @param importerSettings
      * @param observer
      */
-    async prepareImport(transactionHandle: any, settings: ImporterSettings, observer: Observer<ImportLogMessage>): Promise<void> {
-        await super.prepareImport(transactionHandle, settings, observer);
-        // ensure the InGrid-wide metadata index exists before it is used below (and later in postImport())
-        await this.ensureIngridMetaIndex();
-        // this.deduplicationMetadata = new Map<string, DeduplicationMetadata>();
-        this.externalUuids = new Set<string>();
+    async prepareImport(transactionHandle: any, importerSettings: ImporterSettings, observer: Observer<ImportLogMessage>): Promise<void> {
+        await super.prepareImport(transactionHandle, importerSettings, observer);
 
-        const indices = await this.getExternalIndices();
-        if (indices?.length == 0) {
-            log.info(`No existing indices found that are not managed by InGrid Harvester, skipping InGrid-wide deduplication.`);
-            return;
-        }
-        const total = await this.ingridMetaEsUtils.count(indices);
-
-        // skip scrolling in case no documents exist, to avoid scrolling cleanup errors
-        if (total == 0) {
-            log.info(`No existing datasets found for indices ${indices}, skipping InGrid-wide deduplication.`);
-            return;
-        }
-
-        // const scrollSearch = this.elastic.scroll<{ uuid: string, iPlugName: string, modified: Date }>(indices, ['uuid']);//, 'iPlugName', 'modified']);
-        // TODO if necessary, implement slicing for scroll search
-        const scrollSearch = this.ingridMetaEsUtils.scroll<{ uuid: string }>(indices, ['uuid']);//, 'iPlugName', 'modified']);
-        let processed = 0;
-        for await (const hit of scrollSearch) {
-            // this.deduplicationMetadata.set(hit.uuid, {
-            //     application: hit.iPlugName,
-            //     modified: hit.modified
-            // });
-            this.externalUuids.add(hit.uuid);
-            processed++;
-            if (processed % 500 === 0 || processed === total) {
-                const msg = 'Existierende Datensätze sammeln';
-                log.info(`${msg}: ${processed}/${total}`);
-                observer.next(this.summary.msgRunning(processed, total, msg));
-            }
-        }
+        await this.prepareCrossIngridDeduplication(observer);
     }
 
     protected getBucketQuery(importerSettings: ImporterSettings): string {
@@ -386,6 +353,44 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             }
         }
         document.idf = document.idf.replace('<h2>Features:</h2>', '<h2>Features:</h2>\n' + features.join('\n'));
+    }
+
+    private async prepareCrossIngridDeduplication(observer: Observer<ImportLogMessage>): Promise<void> {
+        // ensure the InGrid-wide metadata index exists before it is used below (and later in postImport())
+        await this.ensureIngridMetaIndex();
+        // this.deduplicationMetadata = new Map<string, DeduplicationMetadata>();
+        this.externalUuids = new Set<string>();
+
+        const indices = await this.getExternalIndices();
+        if (indices?.length == 0) {
+            log.info(`No existing indices found that are not managed by InGrid Harvester, skipping InGrid-wide deduplication.`);
+            return;
+        }
+        const total = await this.ingridMetaEsUtils.count(indices);
+
+        // skip scrolling in case no documents exist, to avoid scrolling cleanup errors
+        if (total == 0) {
+            log.info(`No existing datasets found for indices ${indices}, skipping InGrid-wide deduplication.`);
+            return;
+        }
+
+        // const scrollSearch = this.elastic.scroll<{ uuid: string, iPlugName: string, modified: Date }>(indices, ['uuid']);//, 'iPlugName', 'modified']);
+        // TODO if necessary, implement slicing for scroll search
+        const scrollSearch = this.ingridMetaEsUtils.scroll<{ uuid: string }>(indices, ['uuid']);//, 'iPlugName', 'modified']);
+        let processed = 0;
+        for await (const hit of scrollSearch) {
+            // this.deduplicationMetadata.set(hit.uuid, {
+            //     application: hit.iPlugName,
+            //     modified: hit.modified
+            // });
+            this.externalUuids.add(hit.uuid);
+            processed++;
+            if (processed % 500 === 0 || processed === total) {
+                const msg = 'Existierende Datensätze sammeln';
+                log.info(`${msg}: ${processed}/${total}`);
+                observer.next(this.summary.msgRunning(processed, total, msg));
+            }
+        }
     }
 }
 
