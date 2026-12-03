@@ -21,107 +21,67 @@
  * ==================================================
  */
 
-import type {XPathElementSelect} from "../../../utils/xpath.utils.js";
-import * as xpath from "xpath";
-import * as fs from 'fs';
-import type {DOMParser} from "@xmldom/xmldom";
-import * as MiscUtils from "../../../utils/misc.utils.js";
+export type CodelistEntryData = {
+    id: string,
+    data: string,
+    localizations: Record<string, string>,
+};
+
+export type CodelistEntry = {
+    id: string,
+    value: string,
+    data: string,
+};
 
 export class Codelist {
-    static select = <XPathElementSelect>xpath.useNamespaces({});
-    protected domParser: DOMParser;
+    constructor(
+        public readonly id: string,
+        public readonly entries: CodelistEntryData[],
+        public readonly indexKey: string = 'id',
+        public readonly valueKey: string = 'iso',
+    ) {}
 
-    private static instance: Codelist;
-
-    private constructor() {
-        this.domParser = MiscUtils.getDomParser();
+    getId(value: string): string {
+        const entry = this.entries.find(entry => entry.localizations[this.valueKey] === value);
+        return entry ? this.getEntryId(entry) : undefined;
     }
 
-    public static getInstance() {
-        if (!Codelist.instance) {
-            Codelist.instance = new Codelist();
-            Codelist.instance.init()
+    getById(id: string, language?: string): CodelistEntry {
+        const entry = this.entries.find(entry => this.getEntryId(entry) === id);
+        if (!entry) {
+            return undefined;
         }
-        return Codelist.instance;
-    }
 
-    private lists = {}
-    init () {
-        this.readList("codelist_101.xml");
-        this.readList("codelist_102.xml");
-        this.readList("codelist_111.xml", "ident", "name");
-        this.readList("codelist_502.xml");
-        this.readList("codelist_505.xml");
-        this.readList("codelist_510.xml");
-        this.readList("codelist_515.xml");
-        this.readList("codelist_518.xml");
-        this.readList("codelist_523.xml");
-        this.readList("codelist_526.xml");
-        this.readList("codelist_527.xml");
-        this.readList("codelist_528.xml");
-        this.readList("codelist_2000.xml");
-        this.readList("codelist_6010.xml");
-        this.readList("codelist_6500.xml");
-        this.readList("codelist_6400.xml", "id", "de");
-    }
-
-    private readList(file: string, indexKey: string = 'id', valueKey: string = 'iso') {
-        let list = [];
-        let raw = this.readFile(file);
-        let xml = this.domParser.parseFromString(raw, 'application/xml');
-        let codelistId = Codelist.select("/de.ingrid.codelists.model.CodeList/id", xml, true)?.textContent;
-        let entries = Codelist.select("/de.ingrid.codelists.model.CodeList/entries/de.ingrid.codelists.model.CodeListEntry", xml)
-        for (let entry of entries) {
-            let entryId = Codelist.select("./id", entry, true).textContent;
-            let entryData = Codelist.select("./data", entry, true)?.textContent;
-            let localisations = Codelist.select("./localisations/entry", entry).reduce((map, entry) => {
-                let string =  Codelist.select("./string", entry);
-                map[string[0].textContent] = string[1].textContent;
-                return map;
-            }, {});
-            list.push({
-                id: indexKey === 'id' ? entryId : localisations[indexKey],
-                value: localisations[valueKey],
-                data: entryData
-            });
+        const value = entry.localizations[language ?? this.valueKey];
+        if (language !== undefined && value === undefined) {
+            return undefined;
         }
-        this.lists[codelistId] = list;
+
+        return { id, value: value, data: entry.data };
     }
 
-    private readFile(file: string): string {
-        return fs.readFileSync("app/profiles/ingrid/utils/codelists/"+file, { encoding: 'utf8', flag: 'r' });
-    }
-
-    getId(codelistId, isoValue){
-        if(Object.keys(this.lists).includes(codelistId)) {
-            const entry = this.lists[codelistId].find(entry => entry.value === isoValue);
-            if(entry) {
-                return entry.id;
-            }
+    getByData(data: string): CodelistEntry {
+        if (!data) {
+            return undefined;
         }
-        return undefined;
+
+        const entry = this.entries.find(entry => entry.data === data);
+        return entry ? this.toCodelistEntry(entry) : undefined;
     }
 
-    getById(codelistId, id){
-        if(Object.keys(this.lists).includes(codelistId)) {
-            const entry = this.lists[codelistId].find(entry => entry.id === id);
-            if(entry) {
-                return entry;
-            }
-        }
-        return undefined;
-    }
-    getEntries(codelistId): { id: string, value: string, data: string }[] {
-        return this.lists[codelistId] ?? [];
+    getEntries(): CodelistEntry[] {
+        return this.entries.map(entry => this.toCodelistEntry(entry));
     }
 
-    getByData(codelistId, data){
-        if(data && Object.keys(this.lists).includes(codelistId)) {
-            const entry = this.lists[codelistId].find(entry => entry.data === data);
-            if(entry) {
-                return entry;
-            }
-        }
-        return undefined;
+    private getEntryId(entry: CodelistEntryData): string {
+        return this.indexKey === 'id' ? entry.id : entry.localizations[this.indexKey];
+    }
+
+    private toCodelistEntry(entry: CodelistEntryData): CodelistEntry {
+        return {
+            id: this.getEntryId(entry),
+            value: entry.localizations[this.valueKey],
+            data: entry.data,
+        };
     }
 }

@@ -21,24 +21,24 @@
  * ==================================================
  */
 
-import * as crypto from "crypto";
-import type { Geometry } from "geojson";
+import * as crypto from 'crypto';
+import type { Geometry } from 'geojson';
 import log4js from 'log4js';
-import type { ImporterSettings } from '../../../importer/importer.settings.js';
-import type { CkanMapper } from "../../../importer/ckan/ckan.mapper.js";
-import type { CswMapper } from "../../../importer/csw/csw.mapper.js";
+import type { CkanMapper } from '../../../importer/ckan/ckan.mapper.js';
+import type { CswMapper } from '../../../importer/csw/csw.mapper.js';
 import type { DcatapMapper } from '../../../importer/dcatap/dcatap.mapper.js';
 import type { DcatapdeMapper } from '../../../importer/dcatapde/dcatapde.mapper.js';
-import type { GenesisMapper } from "../../../importer/genesis/genesis.mapper.js";
+import type { GenesisMapper } from '../../../importer/genesis/genesis.mapper.js';
+import type { ImporterSettings } from '../../../importer/importer.settings.js';
 import type { ToElasticMapper } from '../../../importer/to.elastic.mapper.js';
 import type { WfsMapper } from '../../../importer/wfs/wfs.mapper.js';
-import type { Distribution } from "../../../model/distribution.js";
-import type { DocumentFactory } from "../../../model/index.document.factory.js";
+import type { Distribution } from '../../../model/distribution.js';
+import type { DocumentFactory } from '../../../model/index.document.factory.js';
 import type { IndexDocument } from '../../../model/index.document.js';
 import type { Metadata } from '../../../model/ingrid.index.document.js';
-import type { IngridIndexDocument } from "../model/index.document.js";
+import type { IngridIndexDocument } from '../model/index.document.js';
 import type { IngridMetadata } from '../model/ingrid.metadata.js';
-import { Codelist } from "../utils/codelist.js";
+import { CodelistRepository } from '../utils/codelist.repository.js';
 
 export type ingridMapperType = CswMapper | CkanMapper | DcatapMapper | DcatapdeMapper | WfsMapper | GenesisMapper;
 
@@ -416,7 +416,7 @@ export abstract class ingridMapper<M extends ingridMapperType> implements Docume
     }
 
     protected transformToIgcDomainId(value, codelist){
-        var id = Codelist.getInstance().getId(codelist, value)
+        var id = CodelistRepository.getInstance().getId(codelist, value)
         return id
     }
 
