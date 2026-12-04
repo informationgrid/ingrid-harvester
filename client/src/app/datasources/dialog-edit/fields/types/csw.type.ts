@@ -50,23 +50,6 @@ export abstract class CswType {
                 fieldGroupClassName: "ingrid-row",
                 fieldGroup: [
                   {
-                    key: "themeAsFolder",
-                    type: "checkbox",
-                    className: "ingrid-checkbox ingrid-col-10 ingrid-col-md-auto",
-                    defaultValue: false,
-                    props: {
-                      label: "Metadaten anhand Themenkategorien gruppieren",
-                    },
-                    expressions: {
-                      hide: (field) => field.options?.formState?.profile !== "ingrid",
-                    },
-                  },
-                ],
-              },
-              {
-                fieldGroupClassName: "ingrid-row",
-                fieldGroup: [
-                  {
                     key: "harvestingMode",
                     type: "select",
                     className: "ingrid-col-10 ingrid-col-md-auto",
@@ -134,6 +117,23 @@ export abstract class CswType {
                       type: "number",
                       required: true,
                       min: 1,
+                    },
+                  },
+                ],
+              },
+              {
+                fieldGroupClassName: "ingrid-row",
+                fieldGroup: [
+                  {
+                    key: "themeAsFolder",
+                    type: "checkbox",
+                    className: "ingrid-checkbox ingrid-col-10 ingrid-col-md-auto",
+                    defaultValue: false,
+                    props: {
+                      label: "Metadaten anhand Themenkategorien gruppieren",
+                    },
+                    expressions: {
+                      hide: (field) => field.options?.formState?.profile !== "ingrid",
                     },
                   },
                 ],
