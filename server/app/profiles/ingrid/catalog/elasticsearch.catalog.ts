@@ -445,6 +445,9 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
                 organisation: codelist.getId('111', importerSettings.provider),
                 datatype: importerSettings.datatype?.split(',').map(value => value.trim()) ?? ['default'],
                 dataSourceName: importerSettings.dataSourceName,
+                collection: {
+                    name: importerSettings.dataSourceName
+                },
                 boost: importerSettings.boost,
                 isfolder: 'true',
                 modified: now,
@@ -460,7 +463,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
                         merged_from: []
                     }
                 }
-            } as unknown as IngridIndexDocument;
+            };
 
             if (existingThemeFolder) {
                 await this.writeThemeFolder(themeId, themeDocument, 'index');
@@ -478,7 +481,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         return themeId;
     }
 
-    private async writeThemeFolder(themeId: string, document: IngridIndexDocument, operation: 'create' | 'index'): Promise<BulkResponse> {
+    private async writeThemeFolder(themeId: string, document: Partial<IngridIndexDocument>, operation: 'create' | 'index'): Promise<BulkResponse> {
         return this.elastic.bulkWithIndexName(this.settings.settings.index, null, [
             { [operation]: { _id: themeId } },
             document
