@@ -207,12 +207,16 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         // add theme ID as parent
         if (this.useThemeFolders(importerSettings)) {
             const codelistRepository = CodelistRepository.getInstance();
-            const firstTheme = (mainDocument as IngridIndexDocument).t011_obj_topic_cat
+            // get theme IDs
+            const themes = (mainDocument as IngridIndexDocument).t011_obj_topic_cat
                 ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
-                .find(theme => theme?.value);
-            if (firstTheme) {
-                const firstThemeId = await this.createThemeAsFolder(firstTheme.id, firstTheme.value, importerSettings);
-                (mainDocument as IngridIndexDocument).parent = { object_node: { obj_uuid: firstThemeId } };
+                ?.filter(theme => Boolean(theme?.value)) ?? [];
+            // TODO refactor this to use all theme IDs, not just the first
+            // TODO this should be done for the new index format, in an appropriate field
+            for await (const theme of themes) {
+                const themeId = await this.createThemeAsFolder(theme.id, theme.value, importerSettings);
+                (mainDocument as IngridIndexDocument).parent = { object_node: { obj_uuid: themeId } };
+                break;
             }
         }
 
