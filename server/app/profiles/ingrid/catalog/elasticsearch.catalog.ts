@@ -80,7 +80,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         await super.prepareImport(transactionHandle, importerSettings, observer);
 
         await this.prepareCrossIngridDeduplication(observer);
-        if (themeFoldersEnabled(importerSettings)) {
+        if (this.useThemeFolders(importerSettings)) {
             this.themeFolders.clear();
             await this.retrieveExistingThemes();
         }
@@ -205,7 +205,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         }
 
         // add theme ID as parent
-        if (themeFoldersEnabled(importerSettings)) {
+        if (this.useThemeFolders(importerSettings)) {
             const codelistRepository = CodelistRepository.getInstance();
             const firstTheme = (mainDocument as IngridIndexDocument).t011_obj_topic_cat
                 ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
@@ -429,7 +429,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         const themeId = generateUuid(['theme', categoryId]);
         const existingThemeFolder = this.themeFolders.has(themeId);
 
-        if (this.themeFolders.get(themeId) !== true) {
+        if (!this.themeFolders.get(themeId)) {
             const now = new Date();
             const codelist = CodelistRepository.getInstance();
             const themeDocument = {
@@ -480,6 +480,13 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             document
         ]);
     }
+
+    private useThemeFolders(importerSettings: ImporterSettings): boolean {
+        const isOpendataCatalog = this.settings.settings.mappingFile?.includes('opendata');
+        const isCswDatasource = importerSettings.type == 'CSW';
+        const themeFoldersEnabled = (importerSettings as CswSettings).themeAsFolder === true;
+        return !isOpendataCatalog && isCswDatasource && themeFoldersEnabled;
+    }
 }
 
 function isCsw(document: IndexDocument): boolean {
@@ -488,10 +495,6 @@ function isCsw(document: IndexDocument): boolean {
 
 function isWfs(document: IndexDocument): boolean {
     return document.extras?.metadata?.source?.source_type === 'wfs';
-}
-
-function themeFoldersEnabled(importerSettings: ImporterSettings): boolean {
-    return importerSettings.type === 'CSW' && (importerSettings as CswSettings).themeAsFolder === true;
 }
 
 function escapeIdf(literals: TemplateStringsArray, ...substitutions: any[]) {
