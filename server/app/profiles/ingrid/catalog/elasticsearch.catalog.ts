@@ -25,17 +25,19 @@ import log4js from 'log4js';
 import type { Observer } from 'rxjs';
 import { APPLICATION_NAME, INGRID_META_INDEX } from '../../../../app/constants.js';
 import { ElasticsearchCatalog } from '../../../catalog/elasticsearch/elasticsearch.catalog.js';
+import type { CswSettings } from '../../../importer/csw/csw.settings.js';
 import type { ImporterSettings } from '../../../importer/importer.settings.js';
 import type { Bucket, PrioritizedBucket } from '../../../model/bucket.js';
 import type { ImportLogMessage } from '../../../model/import.result.js';
 import type { IndexDocument } from '../../../model/index.document.js';
 import { ElasticsearchFactory } from '../../../persistence/elastic.factory.js';
-import type { EsOperation } from '../../../persistence/elastic.utils.js';
+import type { BulkResponse, EsOperation } from '../../../persistence/elastic.utils.js';
 import { ConfigService } from '../../../services/config/ConfigService.js';
 import { camelize, escapeXml } from '../../../utils/misc.utils.js';
 import { ProfileFactoryLoader } from '../../profile.factory.loader.js';
-import { createEsId } from '../ingrid.utils.js';
+import { createEsId, generateUuid } from '../ingrid.utils.js';
 import type { IngridIndexDocument } from '../model/index.document.js';
+import { CodelistRepository } from '../utils/codelist.repository.js';
 
 const log = log4js.getLogger(import.meta.filename);
 
@@ -43,6 +45,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
 
     // private deduplicationMetadata: Map<string, DeduplicationMetadata>;
     private externalUuids: Set<string>;
+    private themeFolders: Map<string, boolean> = new Map<string, boolean>();
 
     /**
      * This ElasticUtils instance connects to the Elasticsearch cluster configured for the InGrid-wide metadata index,
@@ -77,6 +80,10 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         await super.prepareImport(transactionHandle, importerSettings, observer);
 
         await this.prepareCrossIngridDeduplication(observer);
+        if (themeFoldersEnabled(importerSettings)) {
+            this.themeFolders.clear();
+            await this.retrieveExistingThemes();
+        }
     }
 
     protected getBucketQuery(importerSettings: ImporterSettings): string {
@@ -195,6 +202,18 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         // handle WFS
         if (isWfs(mainDocument)) {
             this.createIdfForWfs(mainDocument as IngridIndexDocument, documents as Map<string | number, IngridIndexDocument>);
+        }
+
+        // add theme ID as parent
+        if (themeFoldersEnabled(importerSettings)) {
+            const codelistRepository = CodelistRepository.getInstance();
+            const firstTheme = (mainDocument as IngridIndexDocument).t011_obj_topic_cat
+                ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
+                .find(theme => theme?.value);
+            if (firstTheme) {
+                const firstThemeId = await this.createThemeAsFolder(firstTheme.id, firstTheme.value, importerSettings);
+                (mainDocument as IngridIndexDocument).parent = { object_node: { obj_uuid: firstThemeId } };
+            }
         }
 
         box.push({ operation: 'index', _index: this.settings.settings.index, _id: createEsId(mainDocument), document: mainDocument });
@@ -392,6 +411,75 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             }
         }
     }
+
+    private async retrieveExistingThemes(): Promise<void> {
+        const themeGenerator = this.elastic.scroll<{ title: string, _id: string }>(
+            this.settings.settings.index,
+            ['title'],
+            { bool: { filter: [{ match: { isfolder: 'true' } }] } }
+        );
+        for await (const hit of themeGenerator) {
+            if (hit._id) {
+                this.themeFolders.set(hit._id, false);
+            }
+        }
+    }
+
+    private async createThemeAsFolder(categoryId: string, theme: string, importerSettings: ImporterSettings): Promise<string> {
+        const themeId = generateUuid(['theme', categoryId]);
+        const existingThemeFolder = this.themeFolders.has(themeId);
+
+        if (this.themeFolders.get(themeId) !== true) {
+            const now = new Date();
+            const codelist = CodelistRepository.getInstance();
+            const themeDocument = {
+                uuid: themeId,
+                title: theme,
+                iPlugId: importerSettings.iPlugId,
+                partner: importerSettings.partner?.split(',').map(value => value.trim()),
+                provider: importerSettings.provider?.split(',').map(value => value.trim()),
+                organisation: codelist.getId('111', importerSettings.provider),
+                datatype: importerSettings.datatype?.split(',').map(value => value.trim()) ?? ['default'],
+                dataSourceName: importerSettings.dataSourceName,
+                boost: importerSettings.boost,
+                isfolder: 'true',
+                modified: now,
+                extras: {
+                    metadata: {
+                        harvested: now,
+                        issued: now,
+                        modified: now,
+                        source: {
+                            source_base: 'ingrid-harvester',
+                            source_type: 'harvester'
+                        },
+                        merged_from: []
+                    }
+                }
+            } as unknown as IngridIndexDocument;
+
+            if (existingThemeFolder) {
+                await this.writeThemeFolder(themeId, themeDocument, 'index');
+            }
+            else {
+                const result = await this.writeThemeFolder(themeId, themeDocument, 'create');
+                const createResult = result?.response?.items?.[0]?.create;
+                if (createResult?.status === 409) {
+                    await this.writeThemeFolder(themeId, themeDocument, 'index');
+                }
+            }
+
+            this.themeFolders.set(themeId, true);
+        }
+        return themeId;
+    }
+
+    private async writeThemeFolder(themeId: string, document: IngridIndexDocument, operation: 'create' | 'index'): Promise<BulkResponse> {
+        return this.elastic.bulkWithIndexName(this.settings.settings.index, null, [
+            { [operation]: { _id: themeId } },
+            document
+        ]);
+    }
 }
 
 function isCsw(document: IndexDocument): boolean {
@@ -400,6 +488,10 @@ function isCsw(document: IndexDocument): boolean {
 
 function isWfs(document: IndexDocument): boolean {
     return document.extras?.metadata?.source?.source_type === 'wfs';
+}
+
+function themeFoldersEnabled(importerSettings: ImporterSettings): boolean {
+    return importerSettings.type === 'CSW' && (importerSettings as CswSettings).themeAsFolder === true;
 }
 
 function escapeIdf(literals: TemplateStringsArray, ...substitutions: any[]) {
