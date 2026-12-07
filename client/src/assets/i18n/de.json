@@ -136,10 +136,7 @@
     },
     "formHint": {
       "password": "Es wird nur eingestellt, wenn eingegeben.",
-      "mappingFile": "Nur für veraltete Index-Formate nötig. Für das aktuelle Format leer lassen."
-    },
-    "formOption": {
-      "mappingFileNotSet": "— nicht gesetzt —"
+      "mappingFile": "InGrid/OpenData: bisheriges Indexformat. Indexformat Preview: neues Indexformat."
     }
   },
   "config": {

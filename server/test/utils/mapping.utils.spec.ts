@@ -78,7 +78,7 @@ describe('mergeMappings()', function () {
 describe('ProfileFactory.getIndexMappings() — composed ingrid default mapping', function () {
 
     it('merges the core, ingrid and opendata fragments', function () {
-        const mapping = new ingridFactory().getIndexMappings('default-mapping');
+        const mapping = new ingridFactory().getIndexMappings('index-mapping');
         expect(mapping.composed_of).to.be.undefined;
         expect(mapping.dynamic).to.equal(true);
         // core
@@ -95,5 +95,16 @@ describe('ProfileFactory.getIndexMappings() — composed ingrid default mapping'
         const file = JSON.parse(fs.readFileSync(new URL('../../app/profiles/ingrid/persistence/ingrid-meta-mapping.json', import.meta.url), 'utf8'));
         expect(file.composed_of).to.be.undefined;
         expect(new ingridFactory().getIndexMappings('ingrid-meta-mapping')).to.deep.equal(file);
+    });
+
+    it('resolves legacy values (and unset) to the deprecated mapping files', function () {
+        const read = (name: string) => JSON.parse(fs.readFileSync(new URL(`../../app/profiles/ingrid/persistence/${name}.json`, import.meta.url), 'utf8'));
+        const ingridDeprecated = read('default-mapping.deprecated');
+        const opendataDeprecated = read('opendata-mapping.deprecated');
+        const factory = new ingridFactory();
+        expect(factory.getIndexMappings(undefined)).to.deep.equal(ingridDeprecated);
+        expect(factory.getIndexMappings(null)).to.deep.equal(ingridDeprecated);
+        expect(factory.getIndexMappings('default-mapping')).to.deep.equal(ingridDeprecated);
+        expect(factory.getIndexMappings('opendata-mapping')).to.deep.equal(opendataDeprecated);
     });
 });

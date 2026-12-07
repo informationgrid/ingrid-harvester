@@ -88,34 +88,45 @@ export abstract class ingridMapper<M extends ingridMapperType>
         return this.resolveMappingHint() ?? this.getDefaultDocumentKind();
     }
 
-    // Relevant for deprecated DocumentKinds (opendata-deprecated, ingrid-deprecated). Can be removed if deprecated index formats are removed.
+    // --- Deprecated index formats (ingrid-deprecated, opendata-deprecated) ---------------------------
+    // Remove resolveMappingHint() and getCatalogIndexFormat() together with the deprecated formats;
+    // getDocumentKind() then just returns getDefaultDocumentKind().
+    // The new index format is never chosen implicitly: no catalog, or only catalogs that do not read
+    // the index document (CSW, Piveau), means the deprecated format.
     private resolveMappingHint(): DocumentKind | undefined {
-        const defaultKind = this.getDefaultDocumentKind();
-        const deprecatedKind = `${defaultKind}-deprecated` as DocumentKind;
+        const deprecatedKind = `${this.getDefaultDocumentKind()}-deprecated` as DocumentKind;
         if (!this.getDocumentBuilders()[deprecatedKind]) {
             return undefined;
         }
-        let sawOwnDeprecated = false;
-        let sawOther = false;
-        for (const catalogId of this.baseMapper.settings.catalogIds ?? []) {
-            const catalogSettings = CatalogService.getCatalogSettings(catalogId) as Partial<ElasticsearchCatalogSettings>;
-            const mappingFile = catalogSettings?.settings?.mappingFile;
-            const schemaName = mappingFile
-                ? ProfileFactoryLoader.get().getAvailableIndexMappings().find(o => o.value === mappingFile)?.schemaName
-                : undefined;
-            if (schemaName === deprecatedKind) {
-                sawOwnDeprecated = true;
-            } else {
-                sawOther = true;
+        const formats = new Set((this.baseMapper.settings.catalogIds ?? [])
+            .map(catalogId => this.getCatalogIndexFormat(catalogId))
+            .filter(format => format));
+        if (formats.size > 1) {
+            throw new Error(`Catalogs [${this.baseMapper.settings.catalogIds}] mix the deprecated index format with the new index format ('index-mapping' / directus); a single mapper invocation cannot build documents for both.`);
+        }
+        return formats.has('index-mapping') ? undefined : deprecatedKind;
+    }
+
+    // index format a catalog expects; undefined = the catalog does not read the index document (CSW, Piveau)
+    private getCatalogIndexFormat(catalogId: number): 'deprecated' | 'index-mapping' | undefined {
+        const catalog = CatalogService.getCatalogSettings(catalogId) as Partial<ElasticsearchCatalogSettings>;
+        switch (catalog?.type) {
+            case 'directus':
+                return 'index-mapping';
+            case 'elasticsearch': {
+                const mappingFile = catalog.settings?.mappingFile;
+                if (!mappingFile) {
+                    return 'deprecated';
+                }
+                const option = ProfileFactoryLoader.get().getAvailableIndexMappings().find(o => o.value === mappingFile);
+                if (!option) {
+                    throw new Error(`Catalog ${catalogId} has an unknown mappingFile "${mappingFile}"`);
+                }
+                return option.schemaName?.endsWith('-deprecated') ? 'deprecated' : 'index-mapping';
             }
+            default:
+                return undefined;
         }
-        if (!sawOwnDeprecated) {
-            return undefined;
-        }
-        if (sawOther) {
-            throw new Error(`Catalogs [${this.baseMapper.settings.catalogIds}] mix the deprecated mapping "${deprecatedKind}" with a different Elastic mapping; a single mapper invocation cannot build documents for both.`);
-        }
-        return deprecatedKind;
     }
 
     getSchemaName(): string {

@@ -80,7 +80,7 @@ export interface ImporterIntegrationTestCase<T extends ImporterSettings> {
     expectedDocCount?: number;
     profile: string;
     catalogId?: number; // default: 1
-    /** Stubbed as the catalog's settings.mappingFile; omitted if unset */
+    /** Stubbed as the catalog's settings.mappingFile; defaults to 'index-mapping' (new index format) */
     mappingFile?: string;
     /** Comparison rules for the expected documents, overriding compareEsDocuments()'s defaults */
     compareOptions?: EsCompareOptions;
@@ -345,7 +345,7 @@ export async function runImporterIntegrationTest<T extends ImporterSettings>(
             url: 'http://localhost:9200',
             settings: {
                 index: 'harvester',
-                ...(testCase.mappingFile && { mappingFile: testCase.mappingFile })
+                mappingFile: testCase.mappingFile ?? 'index-mapping'
             }
         } as ElasticsearchCatalogSettings);
 

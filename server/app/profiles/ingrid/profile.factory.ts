@@ -69,11 +69,25 @@ export class ingridFactory extends ProfileFactory<ingridSettings, IngridIndexDoc
         return ["CSW", "CKAN", "DCATAP", "DCATAPDE", "WFS", "GENESIS"];
     }
 
+    // values written by configs before the new index format (and their default when unset) -> the deprecated mapping files
+    private static readonly DEPRECATED_MAPPING_FILES: Record<string, string> = {
+        'default-mapping':  'default-mapping.deprecated',
+        'opendata-mapping': 'opendata-mapping.deprecated',
+    };
+
+    // the new index format is never implicit: it has to be selected explicitly as 'index-mapping'.
+    // 'index-mapping' has no schemaName: the live kind (ingrid / opendata) depends on the mapper
     override getAvailableIndexMappings(): IndexMappingOption[] {
         return [
-            { label: 'InGrid (deprecated)',   value: 'default-mapping.deprecated',  schemaName: 'ingrid-deprecated'   },
-            { label: 'OpenData (deprecated)', value: 'opendata-mapping.deprecated', schemaName: 'opendata-deprecated' },
+            { label: 'InGrid',              value: 'default-mapping',  schemaName: 'ingrid-deprecated'   },
+            { label: 'OpenData',            value: 'opendata-mapping', schemaName: 'opendata-deprecated' },
+            { label: 'Indexformat Preview', value: 'index-mapping' },
         ];
+    }
+
+    override getIndexMappings(mappingName?: string): any {
+        const name = mappingName ?? 'default-mapping';
+        return super.getIndexMappings(ingridFactory.DEPRECATED_MAPPING_FILES[name] ?? name);
     }
 
     getElasticQueries(): AbstractElasticQueries {

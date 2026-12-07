@@ -2,7 +2,7 @@
 type: context
 topic: domain
 status: draft
-updated: 2026-11-26
+updated: 2026-12-07
 ---
 
 ## Overview
@@ -74,7 +74,7 @@ InGrid Harvester pulls metadata from heterogeneous sources (CSW, WFS, CKAN, JSON
 
 - Record identity is `(identifier, source)` — same identifier from two sources = two distinct records.
 - A record may publish to multiple catalogs; each publish is independent.
-- In the `ingrid` profile, a mapper's live `DocumentKind` (`'ingrid'` vs `'opendata'`) is fixed by the mapper's own class (source format) and its importer settings, never by which catalog(s) it targets — only the DCAT-AP mappers (`ingridDcatapMapper`, `ingridDcatapdeMapper`) implement both shapes: `'ingrid'` with `createGeometadata`, `'opendata'` otherwise. One Elasticsearch catalog may be fed by multiple datasources producing different live kinds; schema validation happens per-document in the mapper, not per-catalog. See `specs/feature/9120-indexFormatValidation/`.
+- In the `ingrid` profile, a mapper's live `DocumentKind` (`'ingrid'` vs `'opendata'`) is fixed by the mapper's own class (source format) and its importer settings, never by which catalog(s) it targets — only the DCAT-AP mappers (`ingridDcatapMapper`, `ingridDcatapdeMapper`) implement both shapes: `'ingrid'` with `createGeometadata`, `'opendata'` otherwise. One Elasticsearch catalog may be fed by multiple datasources producing different live kinds; schema validation happens per-document in the mapper, not per-catalog. Whether the deprecated or the new (live) format is built is decided by the target catalogs, and the new format is never implicit: an Elasticsearch catalog with `mappingFile` unset, `default-mapping` or `opendata-mapping` wants the deprecated format (the mapper builds its own deprecated kind), only `index-mapping` or a `directus` catalog wants the new format, CSW / Piveau catalogs are neutral, no or only neutral catalogs → deprecated; mixing deprecated and new fails the run (FR-002, FR-003). See `specs/feature/9120-indexFormatValidation/`.
 - CSW records must carry traceability keywords: `source:${datasourceId}`, `catalog:${catalogId}`, `transaction:${timestamp}`.
 - CSW deletion must filter on both `source:` AND `catalog:` — `source:` alone deletes records of other catalog instances on the same endpoint.
 - Stale deletion in `postImport()` must not affect records from other datasources or catalog instances.

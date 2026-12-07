@@ -134,9 +134,17 @@ describe('ingridMapper — DocumentKind resolution and schema validation', funct
 
     describe('resolveMappingHint() — deprecated-only catalog hint (via getDocumentKind())', function () {
 
-        it('uses the default live kind when no catalogIds are configured', function () {
+        const es = (mappingFile?: string | null) => ({ type: 'elasticsearch', settings: { mappingFile } } as any);
+        const ofType = (type: string) => ({ type, settings: {} } as any);
+        const stubCatalogs = (...catalogs: any[]) => {
+            const stub = sandbox.stub(CatalogService, 'getCatalogSettings');
+            catalogs.forEach((catalog, i) => stub.withArgs(i + 1).returns(catalog));
+            return catalogs.map((_, i) => i + 1);
+        };
+
+        it('uses the deprecated kind when no catalogIds are configured (new format never implicit)', function () {
             const mapper = new TestMapper(makeBaseMapper([]), 'ingrid');
-            expect(mapper.getDocumentKind()).to.equal('ingrid');
+            expect(mapper.getDocumentKind()).to.equal('ingrid-deprecated');
         });
 
         it('never consults CatalogService when this mapper registers no deprecated builder', function () {
@@ -146,36 +154,59 @@ describe('ingridMapper — DocumentKind resolution and schema validation', funct
             expect(spy.called).to.be.false;
         });
 
-        it('uses the default live kind when all target catalogs are on a non-deprecated mapping', function () {
-            sandbox.stub(CatalogService, 'getCatalogSettings').returns({
-                settings: { mappingFile: 'default-mapping' },
-            } as any);
-            const mapper = new TestMapper(makeBaseMapper([1]), 'ingrid');
+        it('uses the default live kind for an Elasticsearch catalog on index-mapping', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('index-mapping'))), 'ingrid');
             expect(mapper.getDocumentKind()).to.equal('ingrid');
         });
 
-        it('uses the deprecated kind when all target catalogs are on this mapper\'s own deprecated mapping', function () {
-            sandbox.stub(CatalogService, 'getCatalogSettings').returns({
-                settings: { mappingFile: 'default-mapping.deprecated' },
-            } as any);
-            const mapper = new TestMapper(makeBaseMapper([1, 2]), 'ingrid');
+        it('uses the deprecated kind for an Elasticsearch catalog on default-mapping', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('default-mapping'), es('default-mapping'))), 'ingrid');
             expect(mapper.getDocumentKind()).to.equal('ingrid-deprecated');
         });
 
-        it('throws a fatal error when catalogIds mix this mapper\'s own deprecated mapping with a non-deprecated one', function () {
-            const stub = sandbox.stub(CatalogService, 'getCatalogSettings');
-            stub.withArgs(1).returns({ settings: { mappingFile: 'default-mapping.deprecated' } } as any);
-            stub.withArgs(2).returns({ settings: { mappingFile: 'default-mapping' } } as any);
-            const mapper = new TestMapper(makeBaseMapper([1, 2]), 'ingrid');
-            expect(() => mapper.getDocumentKind()).to.throw(/mix the deprecated mapping/);
+        it('uses the deprecated kind for an Elasticsearch catalog without mappingFile', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es(undefined), es(null))), 'ingrid');
+            expect(mapper.getDocumentKind()).to.equal('ingrid-deprecated');
         });
 
-        it('throws a fatal error when catalogIds mix this mapper\'s own deprecated mapping with the other family\'s deprecated mapping', function () {
-            const stub = sandbox.stub(CatalogService, 'getCatalogSettings');
-            stub.withArgs(1).returns({ settings: { mappingFile: 'default-mapping.deprecated' } } as any);
-            stub.withArgs(2).returns({ settings: { mappingFile: 'opendata-mapping.deprecated' } } as any);
-            const mapper = new TestMapper(makeBaseMapper([1, 2]), 'ingrid');
-            expect(() => mapper.getDocumentKind()).to.throw();
+        it('builds its own deprecated kind for the other family\'s deprecated mapping (opendata mapper into an InGrid catalog)', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('default-mapping'))), 'opendata');
+            expect(mapper.getDocumentKind()).to.equal('opendata-deprecated');
+        });
+
+        it('uses its own deprecated kind when catalogIds combine the InGrid and the OpenData deprecated mapping', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('default-mapping'), es('opendata-mapping'))), 'ingrid');
+            expect(mapper.getDocumentKind()).to.equal('ingrid-deprecated');
+        });
+
+        it('throws a fatal error when catalogIds mix a deprecated mapping with index-mapping', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('default-mapping'), es('index-mapping'))), 'ingrid');
+            expect(() => mapper.getDocumentKind()).to.throw(/mix the deprecated index format/);
+        });
+
+        it('throws a fatal error when catalogIds mix a deprecated mapping with a Directus catalog', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('default-mapping'), ofType('directus'))), 'ingrid');
+            expect(() => mapper.getDocumentKind()).to.throw(/mix the deprecated index format/);
+        });
+
+        it('uses the default live kind for a Directus catalog', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(ofType('directus'))), 'ingrid');
+            expect(mapper.getDocumentKind()).to.equal('ingrid');
+        });
+
+        it('treats CSW and Piveau catalogs as neutral next to index-mapping', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('index-mapping'), ofType('csw'), ofType('piveau'))), 'ingrid');
+            expect(mapper.getDocumentKind()).to.equal('ingrid');
+        });
+
+        it('uses the deprecated kind when only CSW / Piveau catalogs are configured', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(ofType('csw'), ofType('piveau'))), 'ingrid');
+            expect(mapper.getDocumentKind()).to.equal('ingrid-deprecated');
+        });
+
+        it('throws a fatal error for an unknown mappingFile value', function () {
+            const mapper = new TestMapper(makeBaseMapper(stubCatalogs(es('default-mapping.deprecated'))), 'ingrid');
+            expect(() => mapper.getDocumentKind()).to.throw(/unknown mappingFile "default-mapping.deprecated"/);
         });
     });
 });

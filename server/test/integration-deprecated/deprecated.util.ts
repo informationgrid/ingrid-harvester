@@ -47,7 +47,7 @@ const DEPRECATED_COMPARE_OPTIONS: EsCompareOptions = {
 export function withDeprecatedMapping<T extends ImporterSettings>(testCase: ImporterIntegrationTestCase<T>): ImporterIntegrationTestCase<T> {
     const createGeometadata = (testCase.settings as { createGeometadata?: boolean }).createGeometadata;
     const mappingFile = OPENDATA_IMPORTER_TYPES.has(testCase.settings.type) && !createGeometadata
-        ? 'opendata-mapping.deprecated'
-        : 'default-mapping.deprecated';
+        ? 'opendata-mapping'
+        : 'default-mapping';
     return { ...testCase, mappingFile, compareOptions: DEPRECATED_COMPARE_OPTIONS };
 }

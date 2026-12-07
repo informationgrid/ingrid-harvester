@@ -8,8 +8,9 @@
     "settings": {
       "index": "harvester-index",
       "alias": "harvester",
-      "version": 9,
+      "version": "9",
       "user": "elastic",
+      "mappingFile": "default-mapping",
       "password": "elastic"
     }
   },
@@ -48,6 +49,7 @@
       "alias": "harvester",
       "version": "9",
       "user": "elastic",
+      "mappingFile": "opendata-mapping",
       "password": "elastic"
     }
   }
