@@ -101,6 +101,9 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
      * @param observer
      */
     async postImport(transactionHandle: any, importerSettings: ImporterSettings, observer: Observer<ImportLogMessage>): Promise<void> {
+        if (this.useThemeFolders(importerSettings)) {
+            await this.cleanupEmptyThemeFolders();
+        }
         const esSettings = this.settings.settings;
         const index = (esSettings.prefix ?? '') + esSettings.index;
         const iPlugClass = `de.ingrid.iplug.${importerSettings.type.toLowerCase()}.dsc.${camelize(importerSettings.type)}.DscSearchPlug`;
@@ -429,10 +432,58 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         }
     }
 
+    private async cleanupEmptyThemeFolders(): Promise<void> {
+        if (this.themeFolders.size == 0) {
+            return;
+        }
+        const folderIds = [...this.themeFolders.keys()];
+
+        const index = this.settings.settings.index;
+        try {
+            const refreshResponse: any = await this.elastic.refresh(index);
+            if (refreshResponse?._shards?.failed !== 0) {
+                throw new Error('Elasticsearch could not refresh all theme-folder index shards.');
+            }
+            // aggregate to-be-kept folder IDs
+            const response: any = await this.elastic.search(index, {
+                size: 0,
+                query: {
+                    bool: {
+                        filter: [{ terms: { 'parent.object_node.obj_uuid': folderIds } }],
+                    },
+                },
+                aggs: {
+                    usedFolders: {
+                        terms: {
+                            field: 'parent.object_node.obj_uuid',
+                            size: folderIds.length,
+                        },
+                    },
+                }
+            });
+            const aggregation = response?.aggregations?.usedFolders;
+            if (response?.timed_out || response?._shards?.failed !== 0 || !Array.isArray(aggregation?.buckets) ||
+                (aggregation.sum_other_doc_count ?? 0) > 0 || (aggregation.doc_count_error_upper_bound ?? 0) > 0) {
+                throw new Error('Elasticsearch returned incomplete theme-folder reference results.');
+            }
+            const usedFolderIds: string[] = aggregation.buckets.map(bucket => bucket.key);
+            const emptyFolderIds = folderIds.filter(id => !usedFolderIds.includes(id));
+            for (const folderId of emptyFolderIds) {
+                await this.elastic.addOperationChunksToBulk([{ operation: 'delete', _index: index, _id: folderId }]);
+            }
+            await this.elastic.sendBulkOperations(index);
+            log.info(`Removed ${emptyFolderIds.length} empty theme folders from index ${index}.`);
+        }
+        catch (error) {
+            log.error('Could not safely remove empty theme folders; skipping cleanup.', error);
+        }
+    }
+
     private async createThemeAsFolder(categoryId: string, theme: string, importerSettings: ImporterSettings): Promise<string> {
         const themeId = generateUuid(['theme', categoryId]);
         const existingThemeFolder = this.themeFolders.has(themeId);
 
+        // create new (undefined) or update unprocessed (false) theme folders
         if (!this.themeFolders.get(themeId)) {
             const now = new Date();
             const codelist = CodelistRepository.getInstance();
