@@ -443,7 +443,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
                 partner: importerSettings.partner?.split(',').map(value => value.trim()),
                 provider: importerSettings.provider?.split(',').map(value => value.trim()),
                 organisation: codelist.getId('111', importerSettings.provider),
-                datatype: importerSettings.datatype?.split(',').map(value => value.trim()) ?? ['default'],
+                datatype: importerSettings.datatype?.split(',').map(value => value.trim()) ?? ['dsc_ecs'],
                 dataSourceName: importerSettings.dataSourceName,
                 collection: {
                     name: importerSettings.dataSourceName
@@ -462,6 +462,11 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
                         },
                         merged_from: []
                     }
+                },
+                t01_object: {
+                    id: themeId,
+                    obj_uuid: themeId,
+                    obj_class: '1000'
                 }
             };
 
