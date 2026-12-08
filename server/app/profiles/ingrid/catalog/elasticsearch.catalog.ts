@@ -207,22 +207,30 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             this.createIdfForWfs(mainDocument as IngridIndexDocument, documents as Map<string | number, IngridIndexDocument>);
         }
 
-        // add theme ID as parent
+        // add theme ID as parent (only for Geo-MD)
         if (this.useThemeFolders(importerSettings)) {
-            const codelistRepository = CodelistRepository.getInstance();
+            const ingridMainDocument = mainDocument as IngridIndexDocument;
             // get theme IDs
-            const themes = (mainDocument as IngridIndexDocument).t011_obj_topic_cat
-                ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
-                ?.filter(theme => Boolean(theme?.value)) ?? [];
+            const themes = getDocumentThemes(ingridMainDocument);
+            // for services, retrieve the theme from the linked dataset if none is supplied
+            if (themes.length == 0 && ingridMainDocument.hierarchylevel == 'service') {
+                for (const linked of bucket.operatingServices.values()) {
+                    // TODO: operatingServices is mislabeled and can either hold services (as Distribution) or datasets (as IngridIndexDocument)
+                    const dataset = linked as unknown as IngridIndexDocument;
+                    if (dataset && dataset.hierarchylevel != 'service') {
+                        themes.push(...getDocumentThemes(dataset));
+                    }
+                }
+            }
             if (themes.length == 0) {
-                log.warn(`No theme found for dataset ${mainDocument.uuid} (${(mainDocument as IngridIndexDocument).title})`);
+                log.warn(`No theme found for dataset ${mainDocument.uuid} (${ingridMainDocument.title})`);
                 themes.push({ id: '-1', value: 'Nicht zugeordnet' });
             }
             // TODO refactor this to use all theme IDs, not just the first
             // TODO this should be done for the new index format, in an appropriate field
             for await (const theme of themes) {
                 const themeId = await this.createThemeAsFolder(theme.id, theme.value, importerSettings);
-                (mainDocument as IngridIndexDocument).parent = { object_node: { obj_uuid: themeId } };
+                ingridMainDocument.parent = { object_node: { obj_uuid: themeId } };
                 break;
             }
         }
@@ -570,4 +578,11 @@ function escapeIdf(literals: TemplateStringsArray, ...substitutions: any[]) {
         const escaped = typeof value === 'string' ? escapeXml(value) : value;
         return result + literal + (escaped ?? '');
     }, '');
+}
+
+function getDocumentThemes(document: IngridIndexDocument): { id: string, value: string }[] {
+    const codelistRepository = CodelistRepository.getInstance();
+    return document?.t011_obj_topic_cat
+        ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
+        ?.filter(theme => Boolean(theme?.value)) ?? [];
 }
