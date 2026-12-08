@@ -214,6 +214,10 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             const themes = (mainDocument as IngridIndexDocument).t011_obj_topic_cat
                 ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
                 ?.filter(theme => Boolean(theme?.value)) ?? [];
+            if (themes.length == 0) {
+                log.warn(`No theme found for dataset ${mainDocument.uuid} (${(mainDocument as IngridIndexDocument).title})`);
+                themes.push({ id: '-1', value: 'Nicht zugeordnet' });
+            }
             // TODO refactor this to use all theme IDs, not just the first
             // TODO this should be done for the new index format, in an appropriate field
             for await (const theme of themes) {
