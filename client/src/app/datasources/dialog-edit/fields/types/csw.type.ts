@@ -122,6 +122,23 @@ export abstract class CswType {
                 ],
               },
               {
+                fieldGroupClassName: "ingrid-row",
+                fieldGroup: [
+                  {
+                    key: "themeAsFolder",
+                    type: "checkbox",
+                    className: "ingrid-checkbox ingrid-col-10 ingrid-col-md-auto",
+                    defaultValue: false,
+                    props: {
+                      label: "Metadaten anhand Themenkategorien gruppieren",
+                    },
+                    expressions: {
+                      hide: (field) => field.options?.formState?.profile !== "ingrid",
+                    },
+                  },
+                ],
+              },
+              {
                 expressions: {
                   hide: (field) => {
                     return field.options?.formState?.profile != "diplanung";

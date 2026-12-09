@@ -346,15 +346,15 @@ export class CswImporter extends Importer<CswSettings> {
                 //     service.operates_on.push(identifierOfServiceUrl);
                 // }
             }
-            let serviceType = service.format?.[0].toUpperCase();
             if (!service?.operates_on) {
-                return;
+                continue;
             }
-            switch (serviceType) {
-                case 'WFS':
-                    for (let identifier of service.operates_on) {
-                        let distribution: Distribution = structuredClone(service);
-                        if (resolveOgcDistributions) {
+            const serviceType = service.format?.[0]?.toUpperCase() || 'OTHER';
+            for (let identifier of service.operates_on) {
+                const distribution: Distribution = structuredClone(service);
+                if (resolveOgcDistributions) {
+                    switch (serviceType) {
+                        case 'WFS': {
                             if (!this.wfsFeatureTypeMap.has(service.accessURL)) {
                                 this.wfsFeatureTypeMap.set(service.accessURL, await ServiceUtils.getWfsFeatureTypeMap(service.accessURL));
                             }
@@ -395,25 +395,9 @@ export class CswImporter extends Importer<CswSettings> {
                                 distribution.errors ??= [];
                                 distribution.errors.push(...errors);
                             }
+                            break;
                         }
-                        // if (spatial) {
-                        let coupling: CouplingEntity = {
-                            dataset_identifier: identifier,
-                            service_id: serviceEntity.id,
-                            service_type: serviceType,
-                            distribution
-                        };
-                        await this.addEntityToBulk(coupling);
-                        // }
-                        // else {
-                        //     log.warn(`Did not fetch WFS from ${serviceEntity.identifier}: ${errors.join(', ')}`);
-                        // }
-                    }
-                    break;
-                case 'WMS':
-                    for (let identifier of service.operates_on) {
-                        let distribution: Distribution = structuredClone(service);
-                        if (resolveOgcDistributions) {
+                        case 'WMS': {
                             if (!this.wmsLayerNameMap.has(service.accessURL)) {
                                 this.wmsLayerNameMap.set(service.accessURL, await ServiceUtils.getWmsLayerNameMap(service.accessURL));
                             }
@@ -430,18 +414,20 @@ export class CswImporter extends Importer<CswSettings> {
                                 }
                             }
                             distribution.mapLayerNames = layerNames;
+                            break;
                         }
-                        let coupling: CouplingEntity = {
-                            dataset_identifier: identifier,
-                            service_id: serviceEntity.id,
-                            service_type: serviceType,
-                            distribution
-                        };
-                        await this.addEntityToBulk(coupling);
+                        default:
+                            // no special handling for other service types
+                            break;
                     }
-                    break;
-                default:
-                    break;
+                }
+                const coupling: CouplingEntity = {
+                    dataset_identifier: identifier,
+                    service_id: serviceEntity.id,
+                    service_type: serviceType,
+                    distribution
+                };
+                await this.addEntityToBulk(coupling);
             }
         }
     }

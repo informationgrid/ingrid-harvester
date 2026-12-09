@@ -347,7 +347,6 @@ export class ElasticsearchUtils9 extends ElasticsearchUtils {
             index,
             ignore_unavailable: true,
             size: 5000,
-            _source: false,
             _source_includes: fields,
             query
         });
@@ -355,7 +354,7 @@ export class ElasticsearchUtils9 extends ElasticsearchUtils {
             const hits = result.body.hits.hits;
             if (hits) {
                 for (const hit of hits) {
-                    yield hit._source as T;
+                    yield { ...hit._source, _id: hit._id } as T;
                 }
             }
         }

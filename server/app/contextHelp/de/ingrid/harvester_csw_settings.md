@@ -36,3 +36,7 @@ Nur im Modus *Separat* relevant. Gibt die maximale Anzahl an Diensten an, die in
 Legt fest, wie viele Datensätze pro Abfrage maximal abgerufen werden. Eine Bündelung kann den Harvesting-Prozess effizienter gestalten.
 
 **Beispielwert:** `200`
+
+# Metadaten anhand Themenkategorien gruppieren
+
+Wenn aktiviert, werden Metadatensätze unter ihren Themenkategorien zusammengefasst. Dies ist relevant für die Anzeige im InGrid Portal, unter "Kataloge".

@@ -32,7 +32,7 @@ import { DcatLicensesUtils } from '../../../utils/dcat.licenses.utils.js';
 import * as MiscUtils from '../../../utils/misc.utils.js';
 import * as XpathUtils from '../../../utils/xpath.utils.js';
 import type { IngridOpendataIndexDocument } from '../model/opendataindex.document.js';
-import { Codelist } from '../utils/codelist.js';
+import { CodelistRepository } from '../utils/codelist.repository.js';
 import { ingridMapper } from './ingrid.mapper.js';
 
 const log = log4js.getLogger(import.meta.filename);
@@ -127,7 +127,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         themes?.forEach(theme => {
             if (this.hasValue(theme)) {
                 const themeCode = theme.substring(theme.lastIndexOf("/") + 1);
-                const themeEntry = Codelist.getInstance().getByData("6400", themeCode);
+                const themeEntry = CodelistRepository.getInstance().getByData("6400", themeCode);
                 if (themeEntry && !result.some(r => r.id === themeEntry.id && r.source === "THEMES")) {
                     result.push({
                         term: themeEntry.value,
@@ -384,7 +384,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
             const knownLicense = DcatLicensesUtils.get(license.uri);
             if (knownLicense) {
                 licenseValues.push(JSON.stringify({ id: knownLicense.id, name: knownLicense.title, url: knownLicense.url, quelle: '' }));
-                const entry = Codelist.getInstance().getEntries('6500').find(entry => this.parseJson(entry.data)?.id == knownLicense.id);
+                const entry = CodelistRepository.getInstance().getEntries('6500').find(entry => this.parseJson(entry.data)?.id == knownLicense.id);
                 if (entry) {
                     licenseKeys.push(entry.id);
                 }
@@ -421,7 +421,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         if (uri == EU_ACCESS_RIGHT_PUBLIC_URL) {
             return '1';
         }
-        return Codelist.getInstance().getEntries('6010').find(entry => this.parseJson(entry.data)?.url == uri)?.id ?? '-1';
+        return CodelistRepository.getInstance().getEntries('6010').find(entry => this.parseJson(entry.data)?.url == uri)?.id ?? '-1';
     }
 
     isHvd(): boolean {

@@ -223,6 +223,11 @@ export abstract class ElasticsearchUtils {
         return (<{ flush: Function }>this.client.indices).flush(body);
     };
 
+    async refresh(index: string): Promise<any> {
+        index = this.addPrefixIfNotExists(index) as string;
+        return (<{ refresh: Function }>this.client.indices).refresh({ index });
+    }
+
     /**
      * Returns a new Timestamp string
      */

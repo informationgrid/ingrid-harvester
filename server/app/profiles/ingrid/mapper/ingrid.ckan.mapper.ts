@@ -22,12 +22,12 @@
  */
 
 import log4js from 'log4js';
-import { CkanMapper } from "../../../importer/ckan/ckan.mapper.js";
-import type { DateRange } from "../../../model/dateRange.js";
-import type { IngridOpendataIndexDocument } from "../model/opendataindex.document.js";
+import { CkanMapper } from '../../../importer/ckan/ckan.mapper.js';
+import type { DateRange } from '../../../model/dateRange.js';
+import type { Distribution } from '../../../model/distribution.js';
+import type { IngridOpendataIndexDocument } from '../model/opendataindex.document.js';
+import { CodelistRepository } from '../utils/codelist.repository.js';
 import { ingridMapper } from './ingrid.mapper.js';
-import {Codelist} from "../utils/codelist.js";
-import type {Distribution} from "../../../model/distribution.js";
 
 const log = log4js.getLogger(import.meta.filename);
 
@@ -103,7 +103,7 @@ export class ingridCkanMapper extends ingridMapper<CkanMapper> {
             if (this.hasValue(theme)) {
                 const themes = theme.split(",").map(term => term.substring(term.lastIndexOf("/") + 1))
                 themes.forEach(theme => {
-                    const themeEntry = Codelist.getInstance().getByData("6400", theme)
+                    const themeEntry = CodelistRepository.getInstance().getByData("6400", theme)
                     if (themeEntry && !result.some(r => r.id === themeEntry.id && r.source === "THEMES")) {
                         result.push({
                             term: themeEntry.value,

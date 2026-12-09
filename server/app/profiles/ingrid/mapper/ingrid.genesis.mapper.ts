@@ -23,19 +23,14 @@
 
 import { DOMImplementation } from '@xmldom/xmldom';
 import type { Geometry } from 'geojson';
-import {
-    DCAT_FILE_TYPE_URL,
-    DCAT_LANGUAGE_URL,
-    ISO_639_1_TO_3,
-    prettyPrintXml
-} from '../../../importer/dcatap/dcatap.utils.js';
+import { DCAT_FILE_TYPE_URL, DCAT_LANGUAGE_URL, ISO_639_1_TO_3, prettyPrintXml } from '../../../importer/dcatap/dcatap.utils.js';
 import { GenesisMapper } from '../../../importer/genesis/genesis.mapper.js';
 import { namespaces } from '../../../importer/namespaces.js';
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
 import { UrlUtils } from '../../../utils/url.utils.js';
-import { ensureNoEndSlash, generateUuid } from "../ingrid.utils.js";
+import { ensureNoEndSlash, generateUuid } from '../ingrid.utils.js';
 import type { IngridOpendataIndexDocument } from '../model/opendataindex.document.js';
-import { Codelist } from '../utils/codelist.js';
+import { CodelistRepository } from '../utils/codelist.repository.js';
 import { ingridMapper } from './ingrid.mapper.js';
 
 // baseMapper.wktToGeoJson() returns lowercase GeoJSON type names (fine for Elasticsearch's geo_shape
@@ -128,7 +123,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
         }
         if (!ingridGenesisMapper.themeKeywordCache.has(theme)) {
             const code = theme.substring(theme.lastIndexOf('/') + 1);
-            const themeEntry = Codelist.getInstance().getByData('6400', code);
+            const themeEntry = CodelistRepository.getInstance().getByData('6400', code);
             ingridGenesisMapper.themeKeywordCache.set(theme, themeEntry
                 ? { id: themeEntry.id, term: themeEntry.value, source: 'THEMES' }
                 : undefined);
