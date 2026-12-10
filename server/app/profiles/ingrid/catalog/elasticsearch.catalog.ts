@@ -215,7 +215,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         let deleteDocument = entry.deleted != null;
         bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.deleted != null);
         if (deleteDocument) {
-            return [{ operation: 'delete', _index: this.settings.settings.index, _id: document.id }];
+            return [{ operation: 'delete', _index: this.settings.settings.index, _id: createEsId(document) }];
         }
 
         // harvester deduplication
@@ -243,7 +243,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         //         return box;
         //     }
         // }
-        if (this.externalUuids.has(document.id)) {
+        if (this.externalUuids.has(createEsId(document))) {
             box.push({ operation: 'delete', _index: this.settings.settings.index, _id: createEsId(document) });
             return box;
         }
