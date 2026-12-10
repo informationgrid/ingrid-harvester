@@ -283,6 +283,19 @@
             "type": "keyword",
             "store": true
         },
+        "parent": {
+            "type": "object",
+            "properties": {
+                "object_node": {
+                    "type": "object",
+                    "properties": {
+                        "obj_uuid": {
+                            "type": "keyword"
+                        }
+                    }
+                }
+            }
+        },
         "is_hvd": {
           "type": "keyword",
           "store": true

@@ -28,7 +28,7 @@ import type { IndexContact, IndexSpatial } from "../../../model/index.document.j
 import type { IngridOpendataDistribution } from "../model/opendataindex.document.js";
 import type { IngridOpendataDeprecatedIndexDocument } from "../model/opendataindex.document.deprecated.js";
 import { ingridMapper, type DocumentKind } from './ingrid.mapper.js';
-import { Codelist } from "../utils/codelist.js";
+import { CodelistRepository } from '../utils/codelist.repository.js';
 
 const log = log4js.getLogger(import.meta.filename);
 
@@ -162,7 +162,7 @@ export class ingridCkanMapper extends ingridMapper<CkanMapper> {
             if (this.hasValue(theme)) {
                 const themes = theme.split(",").map(term => term.substring(term.lastIndexOf("/") + 1))
                 themes.forEach(theme => {
-                    const themeEntry = Codelist.getInstance().getByData("6400", theme)
+                    const themeEntry = CodelistRepository.getInstance().getByData("6400", theme)
                     if (themeEntry && !result.some(r => r.id === themeEntry.id && r.source === "THEMES")) {
                         result.push({
                             term: themeEntry.value,

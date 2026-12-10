@@ -28,7 +28,8 @@ import type { CkanMapper } from "../../../importer/ckan/ckan.mapper.js";
 import type { CswMapper } from "../../../importer/csw/csw.mapper.js";
 import type { DcatapMapper } from '../../../importer/dcatap/dcatap.mapper.js';
 import type { DcatapdeMapper } from '../../../importer/dcatapde/dcatapde.mapper.js';
-import type { GenesisMapper } from "../../../importer/genesis/genesis.mapper.js";
+import type { GenesisMapper } from '../../../importer/genesis/genesis.mapper.js';
+import type { ImporterSettings } from '../../../importer/importer.settings.js';
 import type { ToElasticMapper } from '../../../importer/to.elastic.mapper.js';
 import type { WfsMapper } from '../../../importer/wfs/wfs.mapper.js';
 import type { Distribution } from "../../../model/distribution.js";
@@ -54,7 +55,7 @@ import type {
 import type { IngridOpendataDistribution, IngridOpendataIndexDocument, IngridOpendataSpecific } from "../model/opendataindex.document.js";
 import type { IngridDeprecatedIndexDocument } from "../model/index.document.deprecated.js";
 import type { IngridOpendataDeprecatedIndexDocument } from "../model/opendataindex.document.deprecated.js";
-import { Codelist } from "../utils/codelist.js";
+import { CodelistRepository } from '../utils/codelist.repository.js';
 
 export type ingridMapperType = CswMapper | CkanMapper | DcatapMapper | DcatapdeMapper | WfsMapper | GenesisMapper;
 
@@ -825,7 +826,7 @@ export abstract class ingridMapper<M extends ingridMapperType>
     }
 
     protected transformToIgcDomainId(value, codelist) {
-        var id = Codelist.getInstance().getId(codelist, value)
+        var id = CodelistRepository.getInstance().getId(codelist, value)
         return id
     }
 

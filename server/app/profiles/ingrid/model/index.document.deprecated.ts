@@ -119,6 +119,11 @@ export type IngridDeprecatedIndexDocument = IngridMetadata & {
         terms_of_use: string,
     },
     object_reference?: any[],
+    parent?: {
+        object_node?: {
+            obj_uuid?: string
+        }
+    },
     is_hvd: boolean,
     spatial_system: {
         referencesystem_value: string[],

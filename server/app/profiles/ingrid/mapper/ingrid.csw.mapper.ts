@@ -27,7 +27,7 @@ import log4js from 'log4js';
 import { CswMapper } from "../../../importer/csw/csw.mapper.js";
 import * as GeoJsonUtils from "../../../utils/geojson.utils.js";
 import * as XpathUtils from "../../../utils/xpath.utils.js";
-import { Codelist } from "../utils/codelist.js";
+import { CodelistRepository } from '../utils/codelist.repository.js';
 import { ingridMapper, type DocumentKind } from "./ingrid.mapper.js";
 import type { Distribution } from "../../../model/distribution.js";
 import type { IndexContact, IndexKeyword, IndexReference, IndexSpatial, IndexTemporalItem } from "../../../model/index.document.js";
@@ -480,7 +480,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
                 unit_ref_uri: unit ? this.codelistRef('102', this.transformToIgcDomainId(unit, '102')) : undefined,
                 vdatum,
                 // codelist 101 has no ISO value - resolve by text
-                vdatum_ref_uri: vdatum ? this.codelistRef('101', Codelist.getInstance().getIdByUrlOrText('101', undefined, vdatum.trim())) : undefined,
+                vdatum_ref_uri: vdatum ? this.codelistRef('101', CodelistRepository.getInstance().getIdByUrlOrText('101', undefined, vdatum.trim())) : undefined,
             } : undefined,
         };
     }
@@ -526,7 +526,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
         // publications, not with an active DOI); taken only if it matches 3385 (no ISO value - resolve by text), since
         // other catalogs use gmd:resourceFormat for real formats
         const resourceFormat = this.text("./*/gmd:resourceFormat/gmd:MD_Format/gmd:name/gco:CharacterString", this.baseMapper.idInfo)?.trim();
-        const documentTypeId = resourceFormat ? Codelist.getInstance().getIdByUrlOrText('3385', undefined, resourceFormat) : undefined;
+        const documentTypeId = resourceFormat ? CodelistRepository.getInstance().getIdByUrlOrText('3385', undefined, resourceFormat) : undefined;
         const result = {
             published_in: fromCitation("./gmd:series/gmd:CI_Series/gmd:name/gco:CharacterString"),
             volume: fromCitation("./gmd:series/gmd:CI_Series/gmd:issueIdentification/gco:CharacterString"),
@@ -718,7 +718,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
 
     // codelist key of a keyword: by its text first (as the IGE ISO import), then by the gmx:Anchor url
     private static keywordCodelistId(codelistId: string, url: string, term: string): string {
-        const codelist = Codelist.getInstance();
+        const codelist = CodelistRepository.getInstance();
         return codelist.getIdByUrlOrText(codelistId, undefined, term) ?? codelist.getIdByUrlOrText(codelistId, url);
     }
 
@@ -758,7 +758,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
         });
         CswMapper.select('./gmd:MD_DataIdentification/gmd:topicCategory/gmd:MD_TopicCategoryCode', this.baseMapper.idInfo)?.forEach(node => {
             const term = node.textContent?.trim();
-            add('iso_topics', term, Codelist.getInstance().getId('527', term));
+            add('iso_topics', term, CodelistRepository.getInstance().getId('527', term));
         });
         const order = [...ingridCswMapper.KEYWORD_SOURCES.map(entry => entry.source), 'free', 'iso_topics'];
         const keywords = order.flatMap(source => bySource.get(source) ?? []);
@@ -1195,7 +1195,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
         return accessNodes?.map(node => {
             const name = node.textContent?.trim();
             const url = node.getAttribute('xlink:href') || undefined;
-            return { name, name_ref_uri: this.codelistRef('6010', Codelist.getInstance().getIdByUrlOrText('6010', url, name)) };
+            return { name, name_ref_uri: this.codelistRef('6010', CodelistRepository.getInstance().getIdByUrlOrText('6010', url, name)) };
         }).filter(item => item.name && !ingridCswMapper.parseLicenseJson(item.name));
     }
 
@@ -1222,7 +1222,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
             return {
                 pass: passVal === 'true' ? 'conformant' : passVal === 'false' ? 'not-conformant' : 'not-evaluated',
                 specification: specTitle || undefined,
-                specification_ref_uri: specTitle ? this.codelistRef('6005', Codelist.getInstance().getIdByUrlOrText('6005', undefined, specTitle.trim())) : undefined,
+                specification_ref_uri: specTitle ? this.codelistRef('6005', CodelistRepository.getInstance().getIdByUrlOrText('6005', undefined, specTitle.trim())) : undefined,
                 publication_date: this.text('./gmd:specification/gmd:CI_Citation/gmd:date/gmd:CI_Date/gmd:date/gco:Date', node) ?? undefined,
                 explanation: this.text('./gmd:explanation/gco:CharacterString', node) ?? undefined,
             };
@@ -1290,7 +1290,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
                 return {
                     type: qualityTypeMap[node.localName],
                     measure_type: measureType,
-                    measure_type_ref_uri: measureType ? this.codelistRef(codelistId, Codelist.getInstance().getIdByUrlOrText(codelistId, undefined, measureType.trim())) : undefined,
+                    measure_type_ref_uri: measureType ? this.codelistRef(codelistId, CodelistRepository.getInstance().getIdByUrlOrText(codelistId, undefined, measureType.trim())) : undefined,
                     value: parseNum(this.text('./gmd:result/gmd:DQ_QuantitativeResult/gmd:value/gco:Record', node)),
                     parameter: this.text('./gmd:measureDescription/gco:CharacterString', node) ?? undefined,
                 };
@@ -1326,7 +1326,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
                     if (!license.name) continue;
                     items.push({
                         name: license.name,
-                        name_ref_uri: this.codelistRef('6500', Codelist.getInstance().getIdByUrlOrText('6500', license.url, license.name)),
+                        name_ref_uri: this.codelistRef('6500', CodelistRepository.getInstance().getIdByUrlOrText('6500', license.url, license.name)),
                         source: license.quelle || sourceNote,
                     });
                 }
@@ -1335,7 +1335,7 @@ export class ingridCswMapper extends ingridMapper<CswMapper> {
             for (const text of texts.filter(text => !/^Quellenvermerk:/.test(text))) {
                 items.push({
                     name: text,
-                    name_ref_uri: this.codelistRef('6500', Codelist.getInstance().getIdByUrlOrText('6500', undefined, text)),
+                    name_ref_uri: this.codelistRef('6500', CodelistRepository.getInstance().getIdByUrlOrText('6500', undefined, text)),
                     source: sourceNote,
                 });
             }

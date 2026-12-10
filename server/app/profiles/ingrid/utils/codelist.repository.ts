@@ -1,0 +1,129 @@
+/*
+ * ==================================================
+ * ingrid-harvester
+ * ==================================================
+ * Copyright (C) 2017 - 2024 wemove digital solutions GmbH
+ * ==================================================
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the
+ * EUPL (the "Licence");
+ *
+ * You may not use this work except in compliance with the Licence.
+ * You may obtain a copy of the Licence at:
+ *
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the Licence is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the Licence for the specific language governing permissions and
+ * limitations under the Licence.
+ * ==================================================
+ */
+
+import type { DOMParser } from '@xmldom/xmldom';
+import * as fs from 'fs';
+import * as xpath from 'xpath';
+import * as MiscUtils from '../../../utils/misc.utils.js';
+import type { XPathElementSelect } from '../../../utils/xpath.utils.js';
+import { Codelist, type CodelistEntry, type CodelistEntryData } from './codelist.js';
+
+export class CodelistRepository {
+
+    private static select = <XPathElementSelect>xpath.useNamespaces({});
+    private domParser: DOMParser;
+
+    private static instance: CodelistRepository;
+
+    private constructor() {
+        this.domParser = MiscUtils.getDomParser();
+    }
+
+    public static getInstance() {
+        if (!CodelistRepository.instance) {
+            CodelistRepository.instance = new CodelistRepository();
+            CodelistRepository.instance.init()
+        }
+        return CodelistRepository.instance;
+    }
+
+    private lists: Map<string, Codelist> = new Map();
+
+    init () {
+        this.readList("codelist_101.xml");
+        this.readList("codelist_102.xml");
+        this.readList("codelist_111.xml", "ident", "name");
+        this.readList("codelist_502.xml");
+        this.readList("codelist_505.xml");
+        this.readList("codelist_509.xml");
+        this.readList("codelist_510.xml");
+        this.readList("codelist_515.xml");
+        this.readList("codelist_518.xml");
+        this.readList("codelist_523.xml");
+        this.readList("codelist_526.xml");
+        this.readList("codelist_527.xml");
+        this.readList("codelist_528.xml");
+        this.readList("codelist_2000.xml");
+        this.readList("codelist_2100.xml");
+        this.readList("codelist_3385.xml");
+        this.readList("codelist_6005.xml");
+        this.readList("codelist_6010.xml");
+        this.readList("codelist_6100.xml");
+        this.readList("codelist_6350.xml");
+        this.readList("codelist_6360.xml");
+        this.readList("codelist_6500.xml");
+        this.readList("codelist_6400.xml", "id", "de");
+        // data quality measure types (one codelist per quality type, no ISO value)
+        for (const id of ['7109', '7112', '7113', '7114', '7115', '7120', '7125', '7126', '7127', '7128']) {
+            this.readList(`codelist_${id}.xml`);
+        }
+    }
+
+    private readList(file: string, indexKey: string = 'id', valueKey: string = 'iso') {
+        let raw = this.readFile(file);
+        let xml = this.domParser.parseFromString(raw, 'application/xml');
+        let codelistId = CodelistRepository.select("/de.ingrid.codelists.model.CodeList/id", xml, true)?.textContent;
+        let entries = CodelistRepository.select("/de.ingrid.codelists.model.CodeList/entries/de.ingrid.codelists.model.CodeListEntry", xml)
+        const codelistEntries: CodelistEntryData[] = [];
+        for (let entry of entries) {
+            let entryId = CodelistRepository.select("./id", entry, true).textContent;
+            let entryData = CodelistRepository.select("./data", entry, true)?.textContent;
+            let localizations = CodelistRepository.select("./localisations/entry", entry).reduce((map: Record<string, string>, entry) => {
+                let string = CodelistRepository.select("./string", entry);
+                map[string[0].textContent] = string[1].textContent;
+                return map;
+            }, {});
+            codelistEntries.push({
+                id: entryId,
+                data: entryData,
+                localizations: localizations,
+            });
+        }
+        const codelist = new Codelist(codelistId, codelistEntries, indexKey, valueKey);
+        this.lists.set(codelist.id, codelist);
+    }
+
+    private readFile(file: string): string {
+        return fs.readFileSync("app/profiles/ingrid/utils/codelists/"+file, { encoding: 'utf8', flag: 'r' });
+    }
+
+    getId(codelistId: string, isoValue: string): string {
+        return this.lists.get(codelistId)?.getId(isoValue);
+    }
+
+    getById(codelistId: string, id: string, language?: string): CodelistEntry {
+        return this.lists.get(codelistId)?.getById(id, language);
+    }
+
+    getEntries(codelistId: string): CodelistEntry[] {
+        return this.lists.get(codelistId)?.getEntries() ?? [];
+    }
+
+    getIdByUrlOrText(codelistId: string, url?: string, text?: string): string | undefined {
+        return this.lists.get(codelistId)?.getIdByUrlOrText(url, text);
+    }
+
+    getByData(codelistId: string, data: string): CodelistEntry {
+        return this.lists.get(codelistId)?.getByData(data);
+    }
+}

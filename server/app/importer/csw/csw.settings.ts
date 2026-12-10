@@ -34,6 +34,7 @@ export type CswSettings = {
     eitherKeywords: string[],                // record must match at least one of these keywords to be included; UI-configurable
     httpMethod: 'GET' | 'POST',              // HTTP method for CSW requests; UI-configurable
     recordFilter?: string,                   // OGC XML filter to restrict which records are harvested; UI-configurable
+    themeAsFolder?: boolean,                 // group records under ISO topic-category folders; UI-configurable (InGrid profile only)
     simplifyTolerance: number                // Douglas-Peucker tolerance for polygon simplification (0 = off); UI-configurable (DiPlanung profile only)
 } & ImporterSettings;
 
@@ -45,6 +46,7 @@ export const cswDefaults: CswSettings = {
     eitherKeywords: [],
     httpMethod: 'GET',
     resultType: 'results',
+    themeAsFolder: false,
     simplifyTolerance: 0
 };
 
