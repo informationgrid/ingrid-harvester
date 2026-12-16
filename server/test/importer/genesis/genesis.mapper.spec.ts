@@ -122,7 +122,7 @@ describe('GenesisMapper — field extraction', function () {
     });
 
     describe('getGeneratedId()', function () {
-        it('produces a stable UUID for the same partner + code', function () {
+        it('produces a stable UUID for the same source host + code', function () {
             const id1 = makeMapper(realRecord).getGeneratedId();
             const id2 = makeMapper(realRecord).getGeneratedId();
             expect(id1).to.equal(id2);
@@ -133,12 +133,28 @@ describe('GenesisMapper — field extraction', function () {
             expect(makeMapper(realRecord).getGeneratedId()).to.not.equal(makeMapper(other).getGeneratedId());
         });
 
-        it('produces different UUIDs for different partners', function () {
-            const settingsHE = { ...baseSettings, partner: 'HE' };
+        it('produces different UUIDs for different source hosts', function () {
+            const otherHostSettings = { ...baseSettings, sourceURL: 'https://other-genesis.example.com' };
             // @ts-ignore
             const summary = new Summary('harvest', baseSettings);
-            const mapperHE = new GenesisMapper(settingsHE, realRecord, harvestTime, summary);
-            expect(makeMapper(realRecord).getGeneratedId()).to.not.equal(mapperHE.getGeneratedId());
+            const otherMapper = new GenesisMapper(otherHostSettings, realRecord, harvestTime, summary);
+            expect(makeMapper(realRecord).getGeneratedId()).to.not.equal(otherMapper.getGeneratedId());
+        });
+
+        it('produces the same UUID for a different path on the same source host', function () {
+            const otherPathSettings = { ...baseSettings, sourceURL: 'https://genesis.example.com/webservice/rest/2025' };
+            // @ts-ignore
+            const summary = new Summary('harvest', baseSettings);
+            const otherMapper = new GenesisMapper(otherPathSettings, realRecord, harvestTime, summary);
+            expect(makeMapper(realRecord).getGeneratedId()).to.equal(otherMapper.getGeneratedId());
+        });
+
+        it('does not depend on the partner setting', function () {
+            const otherPartnerSettings = { ...baseSettings, partner: 'HE' };
+            // @ts-ignore
+            const summary = new Summary('harvest', baseSettings);
+            const otherMapper = new GenesisMapper(otherPartnerSettings, realRecord, harvestTime, summary);
+            expect(makeMapper(realRecord).getGeneratedId()).to.equal(otherMapper.getGeneratedId());
         });
     });
 

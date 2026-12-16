@@ -94,7 +94,7 @@ export class GenesisMapper extends Mapper<GenesisSettings> {
     }
 
     getGeneratedId(): string {
-        return generateUuid([this.settings.partner, this.getCode()])
+        return generateUuid([new URL(this.settings.sourceURL).hostname, this.getCode()]);
     }
 
     getTemporal(): DateRange | undefined {

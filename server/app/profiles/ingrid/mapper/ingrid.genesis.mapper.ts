@@ -29,7 +29,7 @@ import { GenesisMapper } from '../../../importer/genesis/genesis.mapper.js';
 import { namespaces } from '../../../importer/namespaces.js';
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
 import { UrlUtils } from '../../../utils/url.utils.js';
-import { ensureNoEndSlash, generateUuid } from "../ingrid.utils.js";
+import { generateUuid } from "../ingrid.utils.js";
 import type { IndexContact, IndexSpatial } from '../../../model/index.document.js';
 import type { IngridOpendataDistribution } from '../model/opendataindex.document.js';
 import type { IngridOpendataDeprecatedIndexDocument } from '../model/opendataindex.document.deprecated.js';
@@ -91,7 +91,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
                 created: null,
                 modified: this.getModifiedDate(),
             },
-            id: this.baseMapper.getCode(),
+            id: this.baseMapper.getGeneratedId(),
             uuid: this.baseMapper.getGeneratedId(),
             title: this.getTitle(),
             description: this.baseMapper.getDescription(),
@@ -142,7 +142,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
         return geometry ? [geometry] : [];
     }
 
-    // the document id is the plain table code, as opposed to `uuid` (a hash of partner+code)
+    // the document id is the plain table code, as opposed to `uuid` (a hash of sourceURL host + code)
     getGeneratedId(): string {
         return this.baseMapper.getCode();
     }
@@ -278,11 +278,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
 
         dataset.appendChild(doc.createElement('dct:title')).textContent = this.baseMapper.getTitle();
         dataset.appendChild(doc.createElement('dct:description')).textContent = this.baseMapper.getDescription();
-
-        const tableUri = ensureNoEndSlash(this.baseMapper.settings.sourceURL) + '/table/' + this.baseMapper.getCode();
-        const identifierEl = doc.createElement('dct:identifier');
-        identifierEl.setAttribute('rdf:resource', tableUri);
-        dataset.appendChild(identifierEl);
+        dataset.appendChild(doc.createElement('dct:identifier')).textContent = this.baseMapper.getGeneratedId();
 
         const addDate = (parent: Element, tag: string, date: Date) => {
             const el = doc.createElement(tag);
