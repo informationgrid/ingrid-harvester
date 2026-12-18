@@ -29,6 +29,7 @@ import type { RecordEntity } from '../../model/entity.js';
 import type { ImportLogMessage } from '../../model/import.result.js';
 import type { IndexDocument } from '../../model/index.document.js';
 import { ProfileFactoryLoader } from '../../profiles/profile.factory.loader.js';
+import { HarvestRunCancelledError } from '../../utils/cancellation.utils.js';
 import type { RequestOptions } from '../../utils/http-request.utils.js';
 import { RequestDelegate } from '../../utils/http-request.utils.js';
 import * as MiscUtils from '../../utils/misc.utils.js';
@@ -71,14 +72,16 @@ export class OaiImporter extends Importer<OaiSettings> {
 
     protected async harvest(): Promise<number> {
         log.info(`Started requesting records`);
+        let lastResumptionToken: string;
         while (true) {
+            let resultsNode: Element;
             try {
                 log.info('Requesting next records');
                 let response = await this.requestDelegate.doRequest();
                 let harvestTime = new Date();
 
                 let responseDom = this.domParser.parseFromString(response, 'application/xml');
-                let resultsNode = responseDom.getElementsByTagName('ListRecords')[0];
+                resultsNode = responseDom.getElementsByTagName('ListRecords')[0];
                 if (!resultsNode) {
                     throw new Error('Could not find ListRecords node in response DOM:\n' + responseDom?.toString());
                 }
@@ -86,29 +89,34 @@ export class OaiImporter extends Importer<OaiSettings> {
                 let numReturned = resultsNode.getElementsByTagName('record').length;
                 log.info(`Received ${numReturned} records from ${this.settings.sourceURL}`);
                 await this.extractRecords(responseDom, harvestTime);
-
-                let resumptionTokenNode = resultsNode.getElementsByTagName('resumptionToken')[0];
-                let resumptionToken = resumptionTokenNode?.textContent;
-                if (resumptionTokenNode) {
-                    this.totalRecords = parseInt(resumptionTokenNode.getAttribute('completeListSize'));
-                    let cursor = resumptionTokenNode.getAttribute('cursor');
-                    log.info(`Next cursor: ${cursor}/${this.totalRecords}`);
-                }
-                if (!resumptionToken) {
-                    log.info(`No resumption token found, finished requesting records`);
-                    break;
-                }
-                let requestConfig = OaiImporter.createRequestConfig(this.settings, resumptionToken);
-                this.requestDelegate = new RequestDelegate(requestConfig);
             }
             catch (e) {
-                if (e.message?.startsWith('Could not find ListRecords node in response DOM')) {
+                if (e instanceof HarvestRunCancelledError) {
                     throw e;
                 }
-                const message = `Error while fetching OAI Records. Will continue to try and fetch next records, if any.\nServer response: ${MiscUtils.truncateErrorMessage(e.message)}.`;
+                const message = `Error during OAI import, aborting harvest.\n${MiscUtils.truncateErrorMessage(e?.message ?? String(e))}`;
                 log.error(message);
-                this.summary.errors.push({ type: 'app', error: message });
+                throw new Error(message);
             }
+
+            let resumptionTokenNode = resultsNode?.getElementsByTagName('resumptionToken')?.[0];
+            let resumptionToken = resumptionTokenNode?.textContent;
+            if (resumptionTokenNode) {
+                this.totalRecords = parseInt(resumptionTokenNode.getAttribute('completeListSize'));
+                let cursor = resumptionTokenNode.getAttribute('cursor');
+                log.info(`Next cursor: ${cursor}/${this.totalRecords}`);
+            }
+            if (!resumptionToken) {
+                log.info(`No resumption token found, finished requesting records`);
+                break;
+            }
+            if (resumptionToken == lastResumptionToken) {
+                log.warn(`Resumption token is the same as last one, finished requesting records`);
+                break;
+            }
+            lastResumptionToken = resumptionToken;
+            let requestConfig = OaiImporter.createRequestConfig(this.settings, resumptionToken);
+            this.requestDelegate = new RequestDelegate(requestConfig);
         }
         this.database.sendBulkData();
 
