@@ -2,12 +2,12 @@
 type: context
 topic: domain
 status: draft
-updated: 2026-04-24
+updated: 2026-12-07
 ---
 
 ## Overview
 
-InGrid Harvester pulls metadata from heterogeneous sources (CSW, WFS, CKAN, JSON, SPARQL, OAI, DCAT-AP.DE, DCAT-AP.PLU, KLD, GENESIS), normalises records into a uniform format, persists to PostgreSQL, and publishes to target catalogs (Elasticsearch, CSW, Piveau). Profile factories (ingrid, diplanung, lvr) tailor behaviour per deployment domain.
+InGrid Harvester pulls metadata from heterogeneous sources (CSW, WFS, CKAN, JSON, SPARQL, OAI, DCAT-AP.DE, DCAT-AP.PLU, KLD, GENESIS), normalises records into a uniform format, persists to PostgreSQL, and publishes to target catalogs (Elasticsearch, CSW, Piveau, Directus). Profile factories (ingrid, diplanung, lvr) tailor behaviour per deployment domain.
 
 ---
 
@@ -16,7 +16,7 @@ InGrid Harvester pulls metadata from heterogeneous sources (CSW, WFS, CKAN, JSON
 | Term | Definition | Aliases |
 |------|-----------|---------|
 | Datasource | Configured external source; identified by numeric `id` and `type` (CSW, WFS, CKAN, …) | Harvester, Importer |
-| Catalog | Target publish system; identified by numeric `id` and `type` (elasticsearch, csw, piveau) | |
+| Catalog | Target publish system; identified by numeric `id` and `type` (elasticsearch, csw, piveau, directus) | |
 | Record | Metadata entry in PostgreSQL; identity: `(identifier, source)` | RecordEntity |
 | Index Document | Elasticsearch-formatted Record (`IndexDocument`) | Dataset |
 | Harvest Run | One scheduled or manual pipeline execution for a datasource | Job |
@@ -46,7 +46,7 @@ InGrid Harvester pulls metadata from heterogeneous sources (CSW, WFS, CKAN, JSON
 **Catalog** — `server/app/catalog/catalog.factory.ts`, `shared/catalog.ts`
 - Identity: numeric `id`, `name`, `type`, `url`
 - Lifecycle per harvest: `prepareImport() → import() → postImport()`
-- Implementations: `ElasticsearchCatalog`, `CswCatalog`, `PiveauCatalog`
+- Implementations: `ElasticsearchCatalog`, `CswCatalog`, `PiveauCatalog`, `DirectusCatalog`
 
 **Record** — `server/app/model/entity.ts`, PostgreSQL `record` table
 - Identity: `(identifier, source)` — UNIQUE constraint
@@ -74,6 +74,7 @@ InGrid Harvester pulls metadata from heterogeneous sources (CSW, WFS, CKAN, JSON
 
 - Record identity is `(identifier, source)` — same identifier from two sources = two distinct records.
 - A record may publish to multiple catalogs; each publish is independent.
+- In the `ingrid` profile, a mapper's live `DocumentKind` (`'ingrid'` vs `'opendata'`) is fixed by the mapper's own class (source format) and its importer settings, never by which catalog(s) it targets — only the DCAT-AP mappers (`ingridDcatapMapper`, `ingridDcatapdeMapper`) implement both shapes: `'ingrid'` with `createGeometadata`, `'opendata'` otherwise. One Elasticsearch catalog may be fed by multiple datasources producing different live kinds; schema validation happens per-document in the mapper, not per-catalog. Whether the deprecated or the new (live) format is built is decided by the target catalogs, and the new format is never implicit: an Elasticsearch catalog with `mappingFile` unset, `default-mapping` or `opendata-mapping` wants the deprecated format (the mapper builds its own deprecated kind), only `index-mapping` or a `directus` catalog wants the new format, CSW / Piveau catalogs are neutral, no or only neutral catalogs → deprecated; mixing deprecated and new fails the run (FR-002, FR-003). See `specs/feature/9120-indexFormatValidation/`.
 - CSW records must carry traceability keywords: `source:${datasourceId}`, `catalog:${catalogId}`, `transaction:${timestamp}`.
 - CSW deletion must filter on both `source:` AND `catalog:` — `source:` alone deletes records of other catalog instances on the same endpoint.
 - Stale deletion in `postImport()` must not affect records from other datasources or catalog instances.

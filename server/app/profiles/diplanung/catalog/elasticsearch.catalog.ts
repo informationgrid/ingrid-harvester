@@ -23,9 +23,9 @@
 
 import { ElasticsearchCatalog } from '../../../catalog/elasticsearch/elasticsearch.catalog.js';
 import type { ImporterSettings } from '../../../importer/importer.settings.js';
-import type { Bucket, PrioritizedBucket } from '../../../model/bucket.js';
 import type { Distribution } from '../../../model/distribution.js';
 import type { EsOperation } from '../../../persistence/elastic.utils.js';
+import type { Bucket, BucketDocument } from '../../../model/bucket.js';
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
 import * as MiscUtils from '../../../utils/misc.utils.js';
 import { createEsId } from '../diplanung.utils.js';
@@ -42,37 +42,33 @@ const overwriteFields = [
     'maintainers'
 ];
 
-// TODO ooh this is ugly. Will we a) need this regularly, or b) is this a one-time thing?
-// a) move var into ENV var
-// b) remove this var and the code it depends on after it's not needed anymore
-const HACK_ON = true;
-
-export class DiplanungElasticsearchCatalog extends ElasticsearchCatalog {
+export class DiplanungElasticsearchCatalog extends ElasticsearchCatalog<DiplanungIndexDocument> {
 
     public async processBucket(bucket: Bucket<DiplanungIndexDocument>, importerSettings: ImporterSettings): Promise<EsOperation[]> {
         let box: EsOperation[] = [];
         // find primary document
-        let { mainDocument, documents } = this.prioritizeAndFilter(bucket);
+        let { entry, duplicates } = this.prioritizeAndFilter(bucket);
+        let document = entry.document;
 
         // shortcut - if all documents in the bucket should be deleted, delete the document from ES
-        let deleteDocument = mainDocument.extras.metadata.deleted != null;
-        bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.extras.metadata.deleted != null);
+        let deleteDocument = entry.deleted != null;
+        bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.deleted != null);
         if (deleteDocument) {
-            return [{ operation: 'delete', _id: createEsId(mainDocument) }];
+            return [{ operation: 'delete', _id: createEsId(document) }];
         }
 
         // merge service information into dataset
         for (let [id, service] of bucket.operatingServices) {
-            mainDocument = this.resolveCoupling(mainDocument, service);
+            document = this.resolveCoupling(document, service);
         }
         // deduplication
-        for (const [id, duplicate] of documents) {
-            const old_id = createEsId(mainDocument);
-            const duplicate_id = createEsId(duplicate);
-            mainDocument = this.deduplicate(mainDocument, duplicate);
-            const document_id = createEsId(mainDocument);
-            mainDocument.extras.metadata.merged_from ??= [];
-            mainDocument.extras.metadata.merged_from.push(duplicate_id);
+        for (let [id, duplicate] of duplicates) {
+            let old_id = createEsId(document);
+            let duplicate_id = createEsId(duplicate.document);
+            document = this.deduplicate(entry, duplicate, document);
+            let document_id = createEsId(document);
+            document.extras.metadata.merged_from ??= [];
+            document.extras.metadata.merged_from.push(duplicate_id);
             // remove dataset with old_id if it differs from the newly created id
             if (old_id != document_id) {
                 box.push({ operation: 'delete', _id: old_id });
@@ -82,89 +78,92 @@ export class DiplanungElasticsearchCatalog extends ElasticsearchCatalog {
                 box.push({ operation: 'delete', _id: duplicate_id });
             }
         }
-        mainDocument = this.sanitize(mainDocument);
-        mainDocument = MiscUtils.merge(mainDocument, { extras: { transformed_data: { dcat_ap_plu: DcatApPluDocumentFactory.create(mainDocument) } } });
-        box.push({ operation: 'index', _id: createEsId(mainDocument), document: mainDocument });
+        document = this.sanitize(document);
+        document = MiscUtils.merge(document, { extras: { transformed_data: { dcat_ap_plu: DcatApPluDocumentFactory.create(document) } } });
+        box.push({ operation: 'index', _id: createEsId(document), document });
         return box;
     }
 
-    private prioritizeAndFilter(bucket: Bucket<DiplanungIndexDocument>): PrioritizedBucket<DiplanungIndexDocument> {
+    private prioritizeAndFilter(bucket: Bucket<DiplanungIndexDocument>): {
+        entry: BucketDocument<DiplanungIndexDocument>,
+        duplicates: Map<string | number, BucketDocument<DiplanungIndexDocument>>
+    } {
         // initialize records map
-        const records: Map<string, Map<string | number, DiplanungIndexDocument>> = new Map<string, Map<string | number, DiplanungIndexDocument>>();
-        for (const [id, document] of bucket.documents) {
-            const sourceType = document.extras.metadata.source.source_type;
+        let records: Map<string, Map<string | number, BucketDocument<DiplanungIndexDocument>>> = new Map<string, Map<string | number, BucketDocument<DiplanungIndexDocument>>>();
+        for (let [id, entry] of bucket.documents) {
+            let sourceType = entry.document.extras?.metadata?.source?.source_type;
             let sourceMap = records.get(sourceType);
             if (sourceMap == null) {
-                sourceMap = new Map<string | number, DiplanungIndexDocument>();
+                sourceMap = new Map<string | number, BucketDocument<DiplanungIndexDocument>>();
                 records.set(sourceType, sourceMap);
             }
-            sourceMap.set(id, document);
+            sourceMap.set(id, entry);
         }
 
-        let mainDocument: DiplanungIndexDocument;
-        let documents: Map<string | number, DiplanungIndexDocument> = new Map<string | number, DiplanungIndexDocument>();
+        let mainEntry: BucketDocument<DiplanungIndexDocument>;
+        let duplicates: Map<string | number, BucketDocument<DiplanungIndexDocument>> = new Map<string | number, BucketDocument<DiplanungIndexDocument>>();
         // prio 1: handle cockpitpro - all other sources are discarded
         if (records.has("cockpitpro")) {
-            for (const [id, document] of records.get("cockpitpro")) {
-                mainDocument = document;
+            for (let [id, entry] of records.get("cockpitpro")) {
+                mainEntry = entry;
                 break;
             }
         }
         // prio 2: handle cockpit - only keep beteiligungsdb source as duplicate
         else if (records.has("cockpit")) {
-            for (let [id, document] of records.get("cockpit")) {
-                mainDocument = document;
+            for (let [id, entry] of records.get("cockpit")) {
+                mainEntry = entry;
                 break;
             }
             if (records.has("beteiligungsdb")) {
-                documents = records.get("beteiligungsdb");
+                duplicates = records.get("beteiligungsdb");
             }
         }
         // prio 3: handle beteiligungsdb - all other sources are discarded
         else if (records.has("beteiligungsdb")) {
-            for (let [id, document] of records.get("beteiligungsdb")) {
-                mainDocument = document;
+            for (let [id, entry] of records.get("beteiligungsdb")) {
+                mainEntry = entry;
                 break;
             }
         }
         // prio 4: handle csw - only keep wfs sources as duplicates
         else if (records.has("csw")) {
-            for (let [id, document] of records.get("csw")) {
-                mainDocument = document;
+            for (let [id, entry] of records.get("csw")) {
+                mainEntry = entry;
                 // TODO remove or perpetuate : hack for stage/prod
-                if (HACK_ON) {
-                    mainDocument.extras.metadata.is_valid = false;
+                if (mainEntry.document.extras?.metadata) {
+                    mainEntry.document.extras.metadata.is_valid = false;
                 }
                 break;
             }
             if (records.get("wfs")) {
-                documents = records.get("wfs");
+                duplicates = records.get("wfs");
             }
         }
         // prio 5: handle wfs - only keep other wfs sources as duplicates
         else if (records.has("wfs")) {
-            for (let [id, document] of records.get("wfs")) {
-                if (mainDocument == null) {
-                    mainDocument = document;
+            for (let [id, entry] of records.get("wfs")) {
+                if (mainEntry == null) {
+                    mainEntry = entry;
                 }
                 else {
-                    documents.set(id, document);
+                    duplicates.set(id, entry);
                 }
             }
         }
-        // prio 6: handle all other cases - 
+        // prio 6: handle all other cases -
         else {
-            for (let [id, document] of bucket.documents) {
-                if (mainDocument == null) {
-                    mainDocument = document;
+            for (let [id, entry] of bucket.documents) {
+                if (mainEntry == null) {
+                    mainEntry = entry;
                 }
                 else {
-                    documents.set(id, document);
+                    duplicates.set(id, entry);
                 }
             }
         }
 
-        return { mainDocument, documents };
+        return { entry: mainEntry, duplicates };
     }
 
     /**
@@ -227,13 +226,13 @@ export class DiplanungElasticsearchCatalog extends ElasticsearchCatalog {
      * @param duplicate 
      * @returns the augmented dataset
      */
-    private deduplicate(document: DiplanungIndexDocument, duplicate: DiplanungIndexDocument): DiplanungIndexDocument {
-        // log.warn(`Merging ${duplicate.identifier} (${duplicate.extras.metadata.source.source_base}) into ${document.identifier} (${document.extras.metadata.source.source_base})`);
-        switch (document.extras.metadata.source.source_type) {
+    private deduplicate(entry: BucketDocument<DiplanungIndexDocument>, duplicateEntry: BucketDocument<DiplanungIndexDocument>, document: DiplanungIndexDocument): DiplanungIndexDocument {
+        const duplicate = duplicateEntry.document;
+        switch (document.extras?.metadata?.source?.source_type) {
             case 'cockpitpro':
                 return document;
             case 'cockpit':
-                if (duplicate.extras.metadata.source.source_type == 'beteiligungsdb') {
+                if (duplicate.extras?.metadata?.source?.source_type == 'beteiligungsdb') {
                     return { ...document, process_steps: duplicate.process_steps };
                 }
                 else {
@@ -258,10 +257,8 @@ export class DiplanungElasticsearchCatalog extends ElasticsearchCatalog {
                 // TODO remove or perpetuate : hack for stage/prod
                 // only set the CSW document to valid, if it has a WFS duplicate that is also valid
                 // default for CSW has been set to false in `diplanung.csw.mapper`
-                if (HACK_ON) {
-                    if (duplicate.extras.metadata.source.source_base.toLowerCase().includes("wfs")) {
-                        updatedDocument.extras.metadata.is_valid = duplicate.extras.metadata.is_valid;
-                    }
+                if (duplicate.extras?.metadata?.source?.source_type === 'wfs') {
+                    updatedDocument.extras.metadata.is_valid = duplicate.extras?.metadata?.is_valid;
                 }
                 return updatedDocument;
             default:
@@ -277,7 +274,7 @@ export class DiplanungElasticsearchCatalog extends ElasticsearchCatalog {
         if (!sanitizedSpatial) {
             document.extras.metadata.is_valid = false;
             document.extras.metadata.quality_notes ??= [];
-            document.distributions?.forEach(distribution => 
+            document.distributions?.forEach(distribution =>
                 document.extras.metadata.quality_notes.push(...(distribution.errors ?? [])));
             document.extras.metadata.quality_notes.push('No valid geometry');
             return document;

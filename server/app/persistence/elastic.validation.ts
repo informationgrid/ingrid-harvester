@@ -21,50 +21,26 @@
  * ==================================================
  */
 
-import type { DateRange } from './dateRange.js';
-import type { Geometry, Point } from 'geojson';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 
-export type IngridIndexDocument = {
-    id: string,
-    schema_version: string,
-    title: string,
-    description?: string,
-    spatial?: Spatial,
-    temporal: {
-        modified: Date,
-        issued: Date,
-        data_temporal?: {
-            date_range: DateRange,
-            date_type?: string
-        }
-    },
-    keywords?: Keyword[],
-    fulltext: string,
-    sort_uuid: string,
-    metadata: Metadata
-};
+const ajv = new Ajv2020({ allErrors: true });
+// @ts-expect-error: CJS/ESM interop with module:nodenext — callable at runtime
+addFormats(ajv);
+const compiledSchemas = new WeakMap<object, ReturnType<typeof ajv.compile>>();
 
-export type Spatial = {
-    geometry?: Geometry,
-    bbox?: Geometry,
-    centroid?: Point,
-    inside_point?: Point,
-    location_points?: Point,
-    outline?: Geometry,
-    title?: string
-};
-
-export type Keyword = {
-    term: string,
-    id?: string,
-    source?: string
-}
-
-export type Metadata = {
-    issued?: Date,
-    created?: Date,
-    modified?: Date,
-    source?: {
-
+export function validateDocument(document: any, schema: object): string[] {
+    if (!compiledSchemas.has(schema)) {
+        compiledSchemas.set(schema, ajv.compile(schema));
     }
-};
+    const validate = compiledSchemas.get(schema);
+    if (validate(document)) return [];
+    return validate.errors.map(e => {
+        let msg = `${e.instancePath || '/'} ${e.message}`;
+        // params carry the specifics, e.g. the offending property name or the allowed enum values
+        if (e.params && Object.keys(e.params).length) {
+            msg += ` ${JSON.stringify(e.params)}`;
+        }
+        return msg;
+    });
+}

@@ -24,10 +24,11 @@
 import type { Catalog, PluPlanState, PluPlanType, PluProcedureState, PluProcedureType, ProcessStep } from '../../../model/dcatApPlu.model.js';
 import type { DateRange } from '../../../model/dateRange.js';
 import type { Distribution } from '../../../model/distribution.js';
-import type { IndexDocument } from '../../../model/index.document.js';
-import type { Organization, Person } from '../../../model/agent.js';
+import type { Agent } from '../../../model/agent.js';
+import type { MetadataSource } from '../../../importer/mapper.js';
 
-export type DiplanungIndexDocument = IndexDocument & {
+export type DiplanungIndexDocument = {
+    uuid: string,
     // mandatory
     contact_point: {
         fn: string,
@@ -47,7 +48,7 @@ export type DiplanungIndexDocument = IndexDocument & {
     title: string,
     plan_state: PluPlanState,
     procedure_state: PluProcedureState,
-    publisher: Person | Organization,
+    publisher: Agent,
     // recommended
     adms_identifier: string,
     plan_name: string,
@@ -62,17 +63,28 @@ export type DiplanungIndexDocument = IndexDocument & {
     // optional
     issued: Date,
     modified: Date,
+    extras?: {
+        hierarchy_level?: string,   // ISO 19139 codelist value (e.g. 'dataset', 'series', 'service'); only set for CSW-sourced records
+        metadata?: {
+            harvested?: Date,
+            harvesting_errors?: string[],   // get errors after all operations been done
+            issued?: Date,
+            is_valid?: boolean,     // checks validity after all operations been done
+            modified?: Date,
+            source?: MetadataSource,
+            merged_from?: string[],
+            is_changed?: boolean,   // has been changed from its original version by the harvesting process
+            quality_notes?: string[],
+        },
+    },
     relation: string,
     notification: string,
     procedure_import_date: Date,
     development_freeze_period: DateRange,
-    maintainers: Person[] | Organization[],
-    contributors: Person[] | Organization[],
+    maintainers: Agent[],
+    contributors: Agent[],
     centroid: any,
     spatial_text: string,
     // additional information and metadata
     catalog: Catalog,
-    extras: {
-        hierarchy_level: string
-    }
 };

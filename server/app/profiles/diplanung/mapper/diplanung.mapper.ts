@@ -25,11 +25,12 @@ import type { Geometry, Point } from 'geojson';
 import type { CswMapper } from '../../../importer/csw/csw.mapper.js';
 import type { DcatappluMapper } from '../../../importer/dcatapplu/dcatapplu.mapper.js';
 import type { WfsMapper } from '../../../importer/wfs/wfs.mapper.js';
-import type { Contact, Organization, Person } from '../../../model/agent.js';
+import type { Agent, Contact } from '../../../model/agent.js';
 import type { DateRange } from '../../../model/dateRange.js';
 import type { Catalog, PluPlanState, PluPlanType, PluProcedureState, PluProcedureType, ProcessStep } from '../../../model/dcatApPlu.model.js';
 import type { Distribution } from '../../../model/distribution.js';
 import type { DocumentFactory } from '../../../model/index.document.factory.js';
+import { ProfileFactoryLoader } from '../../profile.factory.loader.js';
 import { createEsId } from '../diplanung.utils.js';
 import type { DiplanungIndexDocument } from '../model/index.document.js';
 
@@ -47,6 +48,12 @@ export abstract class DiplanungMapper<M extends CswMapper | DcatappluMapper | Wf
 
     createDcatapdeDocument(): string {
         return null;
+    }
+
+    // no index-diplanung.json schema exists yet - ProfileFactory.validateIndexDocument() no-ops
+    // until one is authored (see server/app/profiles/profile.factory.ts's getIndexSchemaByName()).
+    getSchemaName(): string {
+        return ProfileFactoryLoader.get().getProfileName();
     }
 
     async createIndexDocument(): Promise<DiplanungIndexDocument> {
@@ -96,9 +103,10 @@ export abstract class DiplanungMapper<M extends CswMapper | DcatappluMapper | Wf
             maintainers: await this.getMaintainers(),
             contributors: await this.getContributors(),
             distributions: await this.getDistributions(),
+            issued: this.getIssued(),
+            modified: this.getModifiedDate(),
             extras: {
-                // harvested_data: mapper.getHarvestedData(),
-                hierarchy_level: this.getHierarchyLevel(),    // only csw
+                hierarchy_level: this.getHierarchyLevel(),
                 metadata: {
                     harvested: this.baseMapper.getHarvestingDate(),
                     harvesting_errors: null, // get errors after all operations been done
@@ -109,8 +117,6 @@ export abstract class DiplanungMapper<M extends CswMapper | DcatappluMapper | Wf
                     merged_from: []
                 }
             },
-            issued: this.getIssued(),
-            modified: this.getModifiedDate(),
         };
 
         result.extras.metadata.merged_from.push(createEsId(result));
@@ -121,6 +127,7 @@ export abstract class DiplanungMapper<M extends CswMapper | DcatappluMapper | Wf
         //     result.extras.metadata['quality_notes'] = qualityNotes;
         // }
         this.baseMapper.executeCustomCode(result);
+        ProfileFactoryLoader.get().validateIndexDocument(result, this.getSchemaName());
 
         return result;
     }
@@ -169,11 +176,11 @@ export abstract class DiplanungMapper<M extends CswMapper | DcatappluMapper | Wf
 
     abstract getCatalog(): Promise<Catalog>;
 
-    abstract getPublisher(): Promise<Person[] | Organization[]>;
+    abstract getPublisher(): Promise<Agent[]>;
 
-    abstract getMaintainers(): Promise<Person[] | Organization[]>;
+    abstract getMaintainers(): Promise<Agent[]>;
 
-    abstract getContributors(): Promise<Person[] | Organization[]>;
+    abstract getContributors(): Promise<Agent[]>;
 
     abstract getDistributions(): Promise<Distribution[]>;
 
@@ -235,15 +242,15 @@ export abstract class DiplanungMapper<M extends CswMapper | DcatappluMapper | Wf
     //     return this.baseMapper.getSpatialText();
     // }
 
-    // getPublisher(): Promise<Person[] | Organization[]> {
+    // getPublisher(): Promise<Agent[]> {
     //     return this.baseMapper.getPublisher();
     // }
 
-    // getMaintainers(): Promise<Person[] | Organization[]> {
+    // getMaintainers(): Promise<Agent[]> {
     //     return this.baseMapper.getMaintainers();
     // }
 
-    // getContributors(): Promise<Person[] | Organization[]> {
+    // getContributors(): Promise<Agent[]> {
     //     return this.baseMapper.getContributors();
     // }
 

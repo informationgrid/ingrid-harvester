@@ -31,15 +31,16 @@ import dcatapOpendataHroSettings from '../data/dcatap/opendata-hro/config.json' 
 import { runImporterIntegrationTest, setupIntegrationTestLifecycle } from '../utils/integration-test-runner.js';
 import { getTestDatabaseConfig } from '../utils/postgres-container.js';
 import { expectXmlEqual } from '../utils/test-utils.js';
+import { withDeprecatedMapping } from './deprecated.util.js';
 
-describe('DCAT-AP Integration Tests', function () {
+describe('Deprecated DCAT-AP Integration Tests', function () {
     this.timeout(60000);
 
     const profile = 'ingrid';
     setupIntegrationTestLifecycle(profile);
 
     it.skip('opendata-hro (DCATAP with rdf-parse)', async () => {
-        await runImporterIntegrationTest({
+        await runImporterIntegrationTest(withDeprecatedMapping({
             profile,
             expectedDocsDir: 'elasticsearch',
             mocks: [{
@@ -50,8 +51,9 @@ describe('DCAT-AP Integration Tests', function () {
                 ...dcatapOpendataHroSettings,
                 type: 'DCATAP'
             } as DcatapSettings,
-            baseFixture: 'test/data/dcatap/opendata-hro'
-        });
+            baseFixture: 'test/data/dcatap/opendata-hro',
+            expectedDocsBaseFixture: 'test/data-deprecated/dcatap/opendata-hro'
+        }));
     });
 
     it('dessau-rosslau (DCATAP with jsonld)', async () => {
@@ -59,7 +61,7 @@ describe('DCAT-AP Integration Tests', function () {
             ...dcatapDessauRosslauSettings,
             type: 'DCATAP'
         } as DcatapSettings;
-        await runImporterIntegrationTest({
+        await runImporterIntegrationTest(withDeprecatedMapping({
             profile,
             expectedDocsDir: 'elasticsearch',
             mocks: [{
@@ -67,8 +69,9 @@ describe('DCAT-AP Integration Tests', function () {
                 fixture: 'input/3.0.0.json'
             }],
             settings,
-            baseFixture: 'test/data/dcatap/dessau-rosslau'
-        });
+            baseFixture: 'test/data/dcatap/dessau-rosslau',
+            expectedDocsBaseFixture: 'test/data-deprecated/dcatap/dessau-rosslau'
+        }));
 
         // record.identifier is the ID extracted via idRegex (same as ES uuid and ISO fileIdentifier), not the dct:identifier URL
         // original_document is the JSON-LD catalog with only the record's dataset, dataset_csw the ISO 19139 document; no DCAT-AP.de document

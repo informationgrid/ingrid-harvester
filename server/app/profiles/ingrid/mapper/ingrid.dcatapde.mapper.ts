@@ -22,25 +22,33 @@
  */
 
 import type { DcatapdeMapper } from '../../../importer/dcatapde/dcatapde.mapper.js';
+import type { IndexContact } from '../../../model/index.document.js';
 import { ingridDcatapMapper } from './ingrid.dcatap.mapper.js';
 
 /**
- * Opendata index document of a DCAT-AP.de dataset: `ingridDcatapMapper` plus the `dcatde:` properties.
+ * Index document of a DCAT-AP.de dataset: `ingridDcatapMapper` plus the `dcatde:` properties.
  */
 export class ingridDcatapdeMapper extends ingridDcatapMapper<DcatapdeMapper> {
 
-    protected getLegalBasis(): string | undefined {
+    getLegalBasis(): string {
         return this.baseMapper.getLegalBasis();
     }
 
-    protected getPoliticalGeocodingLevelURI(): string | undefined {
+    getPoliticalGeocodingLevel(): string {
         return this.baseMapper.getPoliticalGeocodingLevelURI();
     }
 
-    getContacts() {
+    protected getOldContacts(): any[] {
         return [
-            ...super.getContacts(),
+            ...super.getOldContacts(),
             ...this.baseMapper.getOriginator().map(contact => {return {role: this.getRoleId("originator"), ...contact}}),
+        ];
+    }
+
+    async getContacts(): Promise<IndexContact[]> {
+        return [
+            ...await super.getContacts(),
+            ...this.baseMapper.getOriginator().map(this.toIndexContact('originator')),
         ];
     }
 }

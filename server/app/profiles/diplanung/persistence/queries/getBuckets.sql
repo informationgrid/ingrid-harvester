@@ -67,6 +67,7 @@ UNION
         service.id AS id,
         service.source AS source,
         service.{{DATASET_COLUMN}} AS dataset,
+        service.harvest_metadata AS harvest_metadata,
         true AS is_service,
         service.created_on AS issued,
         service.last_modified AS modified

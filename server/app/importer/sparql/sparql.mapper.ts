@@ -27,10 +27,10 @@
 import type { License } from '@shared/license.model.js';
 import log4js from 'log4js';
 import { throwError } from 'rxjs';
-import type { Person } from '../../model/agent.js';
+import type { Agent } from '../../model/agent.js';
 import type { DateRange } from '../../model/dateRange.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import { DcatLicensesUtils } from '../../utils/dcat.licenses.utils.js';
 import type { RequestOptions } from '../../utils/http-request.utils.js';
@@ -70,10 +70,10 @@ export class SparqlMapper extends Mapper<SparqlSettings> implements ToElasticMap
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
     }
 
@@ -176,16 +176,8 @@ export class SparqlMapper extends Mapper<SparqlSettings> implements ToElasticMap
         return keywords;
     }
 
-    getMetadataSource(): MetadataSource {
-        let dcatLink; //=  DcatMapper.select('.//dct:creator', this.record);
-        let portalLink = this.record.source_link.value;
-        return {
-            source_base: this.settings.sourceURL,
-            raw_data_source: dcatLink,
-            source_type: 'sparql',
-            portal_link: portalLink,
-            attribution: this.settings.defaultAttribution
-        };
+    getMetadataSourceType(): string {
+        return 'sparql';
     }
 
     getModifiedDate() {
@@ -257,11 +249,11 @@ export class SparqlMapper extends Mapper<SparqlSettings> implements ToElasticMap
         return JSON.stringify(this.record);
     }
 
-    getCreator(): Person[] {
+    getCreator(): Agent[] {
         return undefined;
     }
 
-    getMaintainer(): Person[] {
+    getMaintainer(): Agent[] {
         return undefined;
     }
 
@@ -281,7 +273,7 @@ export class SparqlMapper extends Mapper<SparqlSettings> implements ToElasticMap
         return undefined;
     }
 
-    getOriginator(): Person[] {
+    getOriginator(): Agent[] {
         return undefined;
     }
 

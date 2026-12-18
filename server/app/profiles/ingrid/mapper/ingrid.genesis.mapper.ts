@@ -21,6 +21,7 @@
  * ==================================================
  */
 
+import turfBbox from '@turf/bbox';
 import { DOMImplementation } from '@xmldom/xmldom';
 import type { Geometry } from 'geojson';
 import { DCAT_FILE_TYPE_URL, DCAT_LANGUAGE_URL, ISO_639_1_TO_3, prettyPrintXml } from '../../../importer/dcatap/dcatap.utils.js';
@@ -28,10 +29,12 @@ import { GenesisMapper } from '../../../importer/genesis/genesis.mapper.js';
 import { namespaces } from '../../../importer/namespaces.js';
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
 import { UrlUtils } from '../../../utils/url.utils.js';
-import { ensureNoEndSlash, generateUuid } from '../ingrid.utils.js';
-import type { IngridOpendataIndexDocument } from '../model/opendataindex.document.js';
+import { ensureNoEndSlash, generateUuid } from "../ingrid.utils.js";
+import type { IndexContact, IndexSpatial } from '../../../model/index.document.js';
+import type { IngridOpendataDistribution } from '../model/opendataindex.document.js';
+import type { IngridOpendataDeprecatedIndexDocument } from '../model/opendataindex.document.deprecated.js';
 import { CodelistRepository } from '../utils/codelist.repository.js';
-import { ingridMapper } from './ingrid.mapper.js';
+import { ingridMapper, type DocumentKind } from './ingrid.mapper.js';
 
 // baseMapper.wktToGeoJson() returns lowercase GeoJSON type names (fine for Elasticsearch's geo_shape
 // mapping), but Turf (used below for bbox/centroid) requires the canonical GeoJSON casing
@@ -57,20 +60,47 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
 
     private _dcatapdeDoc: string | undefined;
 
-    async createIndexDocument(): Promise<IngridOpendataIndexDocument> {
-        let result: IngridOpendataIndexDocument = {
-            ...this.getIngridMetadata(this.baseMapper.settings),
-            metadata: this.getMetaMetadata(),
+    protected getDefaultDocumentKind(): DocumentKind {
+        return 'opendata';
+    }
+
+    protected override getDocumentBuilders() {
+        return {
+            ...super.getDocumentBuilders(),
+            'opendata-deprecated': () => this.buildOpendataDeprecatedDocument(),
+        };
+    }
+
+    // the pre-migration ("opendata") document shape - see ingridCkanMapper's equivalent for context;
+    // same shape, wired to Genesis's own data sources. Reuses createDcatapdeDocument() as-is for `rdf`
+    // (already shared between old and new shape) and getKeywords()/getFreeKeywords()/getThemeKeyword()
+    // as-is (unchanged by the migration).
+    private async buildOpendataDeprecatedDocument(): Promise<IngridOpendataDeprecatedIndexDocument> {
+        const settings = this.baseMapper.settings;
+        let result: IngridOpendataDeprecatedIndexDocument = {
+            ...this.getCustomEntries(),
+            iPlugId: settings.iPlugId,
+            partner: settings.partner?.split(',').map(p => p.trim()),
+            provider: settings.provider?.split(',').map(p => p.trim()),
+            organisation: this.transformToIgcDomainId(settings.provider, "111"),
+            datatype: settings.datatype?.split(',').map(p => p.trim()) ?? ["default"],
+            dataSourceName: settings.dataSourceName,
+            boost: settings.boost,
+            isfolder: "false",
+            metadata: {
+                created: null,
+                modified: this.getModifiedDate(),
+            },
             id: this.baseMapper.getCode(),
-            uuid: this.getGeneratedId(),
+            uuid: this.baseMapper.getGeneratedId(),
             title: this.getTitle(),
             description: this.baseMapper.getDescription(),
             modified: this.getModifiedDate(),
             collection: {
-                name: this.baseMapper.settings.dataSourceName,
+                name: settings.dataSourceName,
             },
             t01_object: {
-                obj_id: this.getGeneratedId(),
+                obj_id: this.baseMapper.getGeneratedId(),
             },
             extras: {
                 metadata: {
@@ -81,30 +111,68 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
                     modified: null,
                     source: this.baseMapper.getMetadataSource(),
                     merged_from: [],
-                },
+                }
             },
             spatial: null, // assigned after
-            // temporal: [this.baseMapper.getTemporal()].filter(Boolean),
             temporal: {
                 "accrual_periodicity": "",
                 "accrual_periodicity_key": ""
             },
             contacts: this.baseMapper.getContact(),
-            keywords: this.getKeywords(),
+            keywords: this.getKeywords().map(keyword => ({ id: null, ...keyword })),
+            // getDistributions() was retyped for the new shape (IngridOpendataDistribution) - bypass
+            // it and go straight to the base importer mapper, matching the old field layout.
             distributions: this.baseMapper.getDistributions(),
             dcat: { landingPage: this.baseMapper.getLandingPageUrl() },
             legal_basis: null,
-            political_geocoding_level_uri: this.getPoliticalGeocodingLevelUri(),
+            political_geocoding_level_uri: this.getPoliticalGeocodingLevel(),
             rdf: null, // assigned after
-            sort_hash: this.getSortHash(),
+            sort_hash: this.getSortUuid(),
             content: null,
         };
         result.content = [...new Set(this.getContent(result))];
         result.rdf = this.createDcatapdeDocument();
-        result.spatial = { geometries: this.getSpatial() };
-
-            this.executeCustomCode(result);
+        result.spatial = { geometries: this.getOldSpatial() };
         return result;
+    }
+
+    private getOldSpatial(): Geometry[] {
+        const spatialWkt = this.baseMapper.settings.typeConfig?.spatialWkt;
+        const geometry = spatialWkt ? this.normalizeGeometryType(this.baseMapper.wktToGeoJson(spatialWkt)) : undefined;
+        return geometry ? [geometry] : [];
+    }
+
+    // the document id is the plain table code, as opposed to `uuid` (a hash of partner+code)
+    getGeneratedId(): string {
+        return this.baseMapper.getCode();
+    }
+
+    getDescription(): string {
+        return this.baseMapper.getDescription();
+    }
+
+    async getRdf(): Promise<string> {
+        return this.createDcatapdeDocument();
+    }
+
+    getLandingPage(): string {
+        return this.baseMapper.getLandingPageUrl();
+    }
+
+    async getContacts(): Promise<IndexContact[]> {
+        return this.baseMapper.getContact().map(c => ({ role: 'publisher', name: c.name }));
+    }
+
+    async getDistributions(): Promise<IngridOpendataDistribution[]> {
+        const distributions = this.baseMapper.getDistributions();
+        return distributions?.map(d => ({
+            format: d.format?.[0],
+            access_url: d.accessURL ?? d.access_url,
+            modified: d.modified?.toISOString(),
+            title: d.title,
+            description: d.description,
+            license: this.getDistributionLicense(d.license),
+        }));
     }
 
     createDcatapdeDocument(): string {
@@ -131,7 +199,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
         return ingridGenesisMapper.themeKeywordCache.get(theme);
     }
 
-    private getFreeKeywords(): { id: null; term: string; source: 'FREE' }[] {
+    private getFreeKeywords(): { term: string; source: 'FREE' }[] {
         const keywords = this.baseMapper.getKeywords() ?? [];
         // append configured keywords, then "opendata", each only if not already present
         const configuredKeywords = this.baseMapper.settings.typeConfig.keywords ?? [];
@@ -140,7 +208,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
                 keywords.push(keyword);
             }
         }
-        return keywords.map(term => ({ id: null, term, source: 'FREE' as const }));
+        return keywords.map(term => ({ term, source: 'FREE' as const }));
     }
 
     getKeywords(): any[] {
@@ -152,13 +220,13 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
         return result;
     }
 
-    getSpatial(): Geometry[] {
+    getSpatials(): IndexSpatial[] {
         const spatialWkt = this.baseMapper.settings.typeConfig?.spatialWkt;
         const geometry = spatialWkt ? this.normalizeGeometryType(this.baseMapper.wktToGeoJson(spatialWkt)) : undefined;
-        return geometry ? [geometry] : [];
+        return geometry ? [{ geometry, bbox: turfBbox(geometry) }] : [];
     }
 
-    private getPoliticalGeocodingLevelUri(): string | undefined {
+    getPoliticalGeocodingLevel(): string | undefined {
         const key = this.baseMapper.getPoliticalGeocodingLevel();
         return key ? POLITICAL_GEOCODING_LEVEL_BASE + key : undefined;
     }
@@ -332,7 +400,7 @@ export class ingridGenesisMapper extends ingridMapper<GenesisMapper> {
             dataset.appendChild(langEl);
         }
 
-        const politicalGeocodingLevelUri = this.getPoliticalGeocodingLevelUri();
+        const politicalGeocodingLevelUri = this.getPoliticalGeocodingLevel();
         if (politicalGeocodingLevelUri) {
             const levelEl = doc.createElement('dcatde:politicalGeocodingLevelURI');
             levelEl.setAttribute('rdf:resource', politicalGeocodingLevelUri);

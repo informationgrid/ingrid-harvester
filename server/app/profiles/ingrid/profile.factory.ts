@@ -21,7 +21,7 @@
  * ==================================================
  */
 
-import type { CatalogSettings, CswCatalogSettings, ElasticsearchCatalogSettings, PiveauCatalogSettings } from '@shared/catalog.js';
+import type { CatalogSettings, CswCatalogSettings, DirectusCatalogSettings, ElasticsearchCatalogSettings, IndexMappingOption, PiveauCatalogSettings } from '@shared/catalog.js';
 import log4js from 'log4js';
 import { Catalog, type CatalogColumnType, type CatalogOperation } from '../../catalog/catalog.factory.js';
 import type { CkanMapper } from '../../importer/ckan/ckan.mapper.js';
@@ -40,7 +40,6 @@ import type { WfsMapper } from '../../importer/wfs/wfs.mapper.js';
 import type { WfsSettings } from '../../importer/wfs/wfs.settings.js';
 import { WfsProfile } from '../../importer/wfs/wfs.settings.js';
 import type { DocumentFactory } from '../../model/index.document.factory.js';
-import type { IndexDocument } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import type { ElasticQueries as AbstractElasticQueries } from '../../persistence/elastic.queries.js';
 import { CatalogService } from '../../services/catalog/CatalogService.js';
@@ -51,20 +50,44 @@ import { ingridDcatapMapper } from "./mapper/ingrid.dcatap.mapper.js";
 import { ingridDcatapdeMapper } from "./mapper/ingrid.dcatapde.mapper.js";
 import { ingridGenesisMapper } from "./mapper/ingrid.genesis.mapper.js";
 import type { ingridMapperType } from './mapper/ingrid.mapper.js';
+import type { IngridIndexDocument } from './model/index.document.js';
+import type { IngridDeprecatedIndexDocument } from './model/index.document.deprecated.js';
+import type { IngridOpendataIndexDocument } from './model/opendataindex.document.js';
+import type { IngridOpendataDeprecatedIndexDocument } from './model/opendataindex.document.deprecated.js';
 import { ingridWfsMapper } from './mapper/ingrid.wfs.mapper.js';
 import { PegelonlineWfsMapper } from './mapper/wfs/pegelonline.wfs.mapper.js';
 import { ZdmWfsMapper } from './mapper/wfs/zdm.wfs.mapper.js';
-import type { IngridMetadata } from './model/ingrid.metadata.js';
 import { ElasticQueries } from './persistence/elastic.queries.js';
 
 const log = log4js.getLogger(import.meta.filename);
 
 export type ingridSettings = CswSettings | WfsSettings | DcatapSettings | DcatapdeSettings | GenesisSettings;
 
-export class ingridFactory extends ProfileFactory<ingridSettings> {
+export class ingridFactory extends ProfileFactory<ingridSettings, IngridIndexDocument | IngridOpendataIndexDocument | IngridDeprecatedIndexDocument | IngridOpendataDeprecatedIndexDocument> {
 
     protected getSupportedTypeNames(): ImporterType[] {
         return ["CSW", "CKAN", "DCATAP", "DCATAPDE", "WFS", "GENESIS"];
+    }
+
+    // values written by configs before the new index format (and their default when unset) -> the deprecated mapping files
+    private static readonly DEPRECATED_MAPPING_FILES: Record<string, string> = {
+        'default-mapping':  'default-mapping.deprecated',
+        'opendata-mapping': 'opendata-mapping.deprecated',
+    };
+
+    // the new index format is never implicit: it has to be selected explicitly as 'index-mapping'.
+    // 'index-mapping' has no schemaName: the live kind (ingrid / opendata) depends on the mapper
+    override getAvailableIndexMappings(): IndexMappingOption[] {
+        return [
+            { label: 'InGrid',              value: 'default-mapping',  schemaName: 'ingrid-deprecated'   },
+            { label: 'OpenData',            value: 'opendata-mapping', schemaName: 'opendata-deprecated' },
+            { label: 'Indexformat Preview', value: 'index-mapping' },
+        ];
+    }
+
+    override getIndexMappings(mappingName?: string): any {
+        const name = mappingName ?? 'default-mapping';
+        return super.getIndexMappings(ingridFactory.DEPRECATED_MAPPING_FILES[name] ?? name);
     }
 
     getElasticQueries(): AbstractElasticQueries {
@@ -109,7 +132,7 @@ export class ingridFactory extends ProfileFactory<ingridSettings> {
         return importer;
     }
 
-    getDocumentFactory(mapper: ingridMapperType): DocumentFactory<IndexDocument & IngridMetadata> {
+    getDocumentFactory(mapper: ingridMapperType): DocumentFactory<IngridIndexDocument | IngridOpendataIndexDocument | IngridDeprecatedIndexDocument | IngridOpendataDeprecatedIndexDocument> {
         switch (mapper.constructor.name) {
             case 'CswMapper': return new ingridCswMapper(mapper as CswMapper);
             case 'CkanMapper': return new ingridCkanMapper(mapper as CkanMapper);
@@ -138,6 +161,9 @@ export class ingridFactory extends ProfileFactory<ingridSettings> {
             case 'csw':
                 const { IngridCswCatalog } = await import('./catalog/csw.catalog.js');
                 return new IngridCswCatalog(catalogSettings as CswCatalogSettings, summary);
+            case 'directus':
+                const { IngridDirectusCatalog } = await import('./catalog/directus.catalog.js');
+                return new IngridDirectusCatalog(catalogSettings as DirectusCatalogSettings, summary);
             case 'piveau':
                 const { PiveauCatalog } = await import('../../catalog/piveau/piveau.catalog.js');
                 return new PiveauCatalog(catalogSettings as PiveauCatalogSettings, summary);

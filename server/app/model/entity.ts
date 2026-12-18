@@ -23,6 +23,7 @@
 
 import type { Distribution } from './distribution.js';
 import type { IndexDocument } from './index.document.js';
+import type { DiplanungIndexDocument } from '../profiles/diplanung/model/index.document.js';
 
 export interface Entity {
     id?: string     // optional because it is usually set by the DB automatically at the time of insertion
@@ -37,7 +38,7 @@ export interface RecordEntity extends Entity {
     /* IDs of the catalogs for which this dataset was harvested */
     catalog_ids: number[],
     /* elasticsearch document */
-    dataset: IndexDocument, // TODO rename to dataset_elastic, make optional - 
+    dataset: IndexDocument | DiplanungIndexDocument, // TODO rename to dataset_elastic, make optional -
     /* CSW XML document */
     dataset_csw?: any,
     /* DCAT-AP.DE XML document */

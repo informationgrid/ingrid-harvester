@@ -1,0 +1,619 @@
+{
+    "properties": {
+        "temporal": {
+            "properties": {
+                "status": {
+                    "type": "keyword"
+                },
+                "status_ref_uri": {
+                    "type": "keyword"
+                },
+                "maintenance_frequency": {
+                    "type": "keyword"
+                },
+                "maintenance_frequency_ref_uri": {
+                    "type": "keyword"
+                },
+                "user_defined_maintenance_frequency_in_sec": {
+                    "type": "keyword"
+                }
+            }
+        },
+        "exports": {
+            "properties": {
+                "iso": {
+                    "type": "text",
+                    "index": false
+                }
+            }
+        },
+        "ingrid": {
+            "properties": {
+                "document_type": {
+                    "type": "keyword"
+                },
+                "alternate_title": {
+                    "type": "text",
+                    "fields": {
+                        "keyword": {
+                            "type": "keyword",
+                            "ignore_above": 256
+                        }
+                    },
+                    "copy_to": [
+                        "fulltext"
+                    ]
+                },
+                "licenses": {
+                    "properties": {
+                        "type": {
+                            "type": "keyword"
+                        },
+                        "items": {
+                            "properties": {
+                                "name": {
+                                    "type": "keyword"
+                                },
+                                "name_ref_uri": {
+                                    "type": "keyword"
+                                },
+                                "source": {
+                                    "type": "keyword"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parent_identifier": {
+                    "type": "keyword"
+                },
+                "datasource_identifier": {
+                    "type": "keyword"
+                },
+                "spatial_representation": {
+                    "properties": {
+                        "types": {
+                            "type": "keyword"
+                        },
+                        "vector": {
+                            "properties": {
+                                "topology": {
+                                    "type": "keyword"
+                                },
+                                "geometry_type": {
+                                    "type": "keyword"
+                                },
+                                "number": {
+                                    "type": "integer"
+                                }
+                            }
+                        },
+                        "grid": {
+                            "properties": {
+                                "axes": {
+                                    "properties": {
+                                        "label": {
+                                            "type": "keyword"
+                                        },
+                                        "number": {
+                                            "type": "integer"
+                                        },
+                                        "resolution": {
+                                            "type": "float"
+                                        }
+                                    }
+                                },
+                                "available_parameters": {
+                                    "type": "boolean"
+                                },
+                                "number_dimensions": {
+                                    "type": "integer"
+                                },
+                                "cell_geometry": {
+                                    "type": "keyword"
+                                },
+                                "cell_geometry_ref_uri": {
+                                    "type": "keyword"
+                                },
+                                "rectified": {
+                                    "properties": {
+                                        "checkpoint_availability": {
+                                            "type": "boolean"
+                                        },
+                                        "checkpoint_description": {
+                                            "type": "text"
+                                        },
+                                        "corner_points": {
+                                            "type": "keyword"
+                                        },
+                                        "point_in_pixel": {
+                                            "type": "keyword"
+                                        },
+                                        "point_in_pixel_ref_uri": {
+                                            "type": "keyword"
+                                        }
+                                    }
+                                },
+                                "referenced": {
+                                    "properties": {
+                                        "orientation_parameter_availability": {
+                                            "type": "boolean"
+                                        },
+                                        "control_point_availability": {
+                                            "type": "boolean"
+                                        },
+                                        "parameters": {
+                                            "type": "text"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "specific_usage": {
+                    "type": "text",
+                    "copy_to": [
+                        "fulltext"
+                    ]
+                },
+                "purpose": {
+                    "type": "text",
+                    "copy_to": [
+                        "fulltext"
+                    ]
+                },
+                "conformance_result": {
+                    "properties": {
+                        "pass": {
+                            "type": "keyword"
+                        },
+                        "specification": {
+                            "type": "keyword"
+                        },
+                        "specification_ref_uri": {
+                            "type": "keyword"
+                        },
+                        "publication_date": {
+                            "type": "keyword"
+                        },
+                        "explanation": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        }
+                    }
+                },
+                "order_info": {
+                    "type": "text",
+                    "copy_to": [
+                        "fulltext"
+                    ]
+                },
+                "data_quality": {
+                    "properties": {
+                        "completeness_omission": {
+                            "type": "float"
+                        },
+                        "positional_accuracy": {
+                            "properties": {
+                                "horizontal": {
+                                    "type": "float"
+                                },
+                                "vertical": {
+                                    "type": "float"
+                                }
+                            }
+                        },
+                        "qualities": {
+                            "properties": {
+                                "type": {
+                                    "type": "keyword"
+                                },
+                                "measure_type": {
+                                    "type": "keyword"
+                                },
+                                "measure_type_ref_uri": {
+                                    "type": "keyword"
+                                },
+                                "value": {
+                                    "type": "float"
+                                },
+                                "parameter": {
+                                    "type": "text"
+                                }
+                            }
+                        }
+                    }
+                },
+                "character_set": {
+                    "type": "keyword"
+                },
+                "character_set_ref_uri": {
+                    "type": "keyword"
+                },
+                "spatial_resolution_scale": {
+                    "properties": {
+                        "scale": {
+                            "type": "integer"
+                        },
+                        "resolution_ground": {
+                            "type": "float"
+                        },
+                        "resolution_scan": {
+                            "type": "float"
+                        }
+                    }
+                },
+                "cross_references": {
+                    "properties": {
+                        "uuid": {
+                            "type": "keyword"
+                        },
+                        "name": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "document_type": {
+                            "type": "keyword"
+                        },
+                        "description": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "reference_type": {
+                            "type": "keyword"
+                        },
+                        "direction": {
+                            "type": "keyword"
+                        }
+                    }
+                },
+                "lineage": {
+                    "properties": {
+                        "statement": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "source": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "process_step": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        }
+                    }
+                },
+                "process_step_description": {
+                    "type": "text",
+                    "copy_to": [
+                        "fulltext"
+                    ]
+                },
+                "symbol_catalogue": {
+                    "properties": {
+                        "title": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "date": {
+                            "type": "keyword"
+                        },
+                        "version": {
+                            "type": "keyword"
+                        }
+                    }
+                },
+                "codelist_reference": {
+                    "properties": {
+                        "title": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "date": {
+                            "type": "keyword"
+                        },
+                        "version": {
+                            "type": "keyword"
+                        }
+                    }
+                },
+                "attribute_description": {
+                    "type": "text",
+                    "copy_to": [
+                        "fulltext"
+                    ]
+                },
+                "spatial": {
+                    "properties": {
+                        "description": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "vertical_extent": {
+                            "properties": {
+                                "minimum": {
+                                    "type": "float"
+                                },
+                                "maximum": {
+                                    "type": "float"
+                                },
+                                "unit": {
+                                    "type": "keyword"
+                                },
+                                "unit_ref_uri": {
+                                    "type": "keyword"
+                                },
+                                "vdatum": {
+                                    "type": "keyword"
+                                },
+                                "vdatum_ref_uri": {
+                                    "type": "keyword"
+                                }
+                            }
+                        }
+                    }
+                },
+                "service": {
+                    "properties": {
+                        "type": {
+                            "type": "keyword"
+                        },
+                        "classifications": {
+                            "type": "keyword"
+                        },
+                        "versions": {
+                            "type": "keyword"
+                        },
+                        "operations": {
+                            "properties": {
+                                "name": {
+                                    "type": "keyword"
+                                },
+                                "description": {
+                                    "type": "text",
+                                    "copy_to": [
+                                        "fulltext"
+                                    ]
+                                },
+                                "access_url": {
+                                    "type": "keyword"
+                                }
+                            }
+                        },
+                        "environment_description": {
+                            "type": "text"
+                        },
+                        "service_history": {
+                            "type": "text"
+                        },
+                        "additional_information": {
+                            "type": "text"
+                        },
+                        "has_access_constraints": {
+                            "type": "boolean"
+                        },
+                        "doi": {
+                            "properties": {
+                                "identifier": {
+                                    "type": "keyword"
+                                },
+                                "general_resource_type": {
+                                    "type": "keyword"
+                                },
+                                "resource_type": {
+                                    "type": "keyword"
+                                }
+                            }
+                        }
+                    }
+                },
+                "publication": {
+                    "properties": {
+                        "author": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "publisher": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "published_in": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "place_of_publication": {
+                            "type": "text"
+                        },
+                        "volume": {
+                            "type": "keyword"
+                        },
+                        "pages": {
+                            "type": "keyword"
+                        },
+                        "publication_date": {
+                            "type": "keyword"
+                        },
+                        "location": {
+                            "type": "text"
+                        },
+                        "isbn": {
+                            "type": "keyword"
+                        },
+                        "publishing_house": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "document_type": {
+                            "type": "keyword"
+                        },
+                        "document_type_ref_uri": {
+                            "type": "keyword"
+                        },
+                        "base_data_text": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "bibliographic_data": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "explanation": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        }
+                    }
+                },
+                "project": {
+                    "properties": {
+                        "participants": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "manager": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "explanation": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        }
+                    }
+                },
+                "database_collection": {
+                    "properties": {
+                        "catalog_categories": {
+                            "properties": {
+                                "title": {
+                                    "type": "text",
+                                    "copy_to": [
+                                        "fulltext"
+                                    ]
+                                },
+                                "date": {
+                                    "type": "keyword"
+                                },
+                                "edition": {
+                                    "type": "keyword"
+                                }
+                            }
+                        },
+                        "database_content": {
+                            "properties": {
+                                "parameter": {
+                                    "type": "text",
+                                    "copy_to": [
+                                        "fulltext"
+                                    ]
+                                },
+                                "more_info": {
+                                    "type": "text",
+                                    "copy_to": [
+                                        "fulltext"
+                                    ]
+                                }
+                            }
+                        },
+                        "method": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "explanation": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        }
+                    }
+                },
+                "information_system": {
+                    "properties": {
+                        "service_type": {
+                            "type": "keyword"
+                        },
+                        "version": {
+                            "type": "keyword"
+                        },
+                        "information_system": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "system_environment": {
+                            "type": "text"
+                        },
+                        "history": {
+                            "type": "text"
+                        },
+                        "basis_data": {
+                            "type": "text"
+                        },
+                        "explanation": {
+                            "type": "text",
+                            "copy_to": [
+                                "fulltext"
+                            ]
+                        },
+                        "service_urls": {
+                            "properties": {
+                                "name": {
+                                    "type": "text"
+                                },
+                                "url": {
+                                    "type": "keyword"
+                                },
+                                "explanation": {
+                                    "type": "text",
+                                    "copy_to": [
+                                        "fulltext"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

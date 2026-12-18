@@ -473,10 +473,11 @@ export abstract class CswCatalog extends Catalog<CswDataset, CswCatalogSettings,
     }
 
     private prioritizeAndFilter(bucket: Bucket<CswDataset>): PrioritizedBucket<CswDataset> {
-        let mainDocument = bucket.documents.get(bucket.anchor_id);
+        let mainDocument = bucket.documents.get(bucket.anchor_id)?.document;
         const documents: Map<string | number, CswDataset> = new Map<string | number, CswDataset>();
 
-        for (const [id, document] of bucket.documents) {
+        for (const [id, entry] of bucket.documents) {
+            const document = entry.document;
             if (mainDocument == null && document.uuid != null) {
                 mainDocument = document;
             }

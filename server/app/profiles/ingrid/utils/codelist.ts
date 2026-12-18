@@ -60,6 +60,28 @@ export class Codelist {
         return { id, value: value, data: entry.data };
     }
 
+    // for codelists without an ISO value (e.g. 6010): match the url in <data> first, then a text
+    // against the localizations or the de/en texts in <data>
+    getIdByUrlOrText(url?: string, text?: string): string | undefined {
+        const parseData = (data: string) => {
+            try {
+                return data ? JSON.parse(data) : {};
+            }
+            catch {
+                return {};
+            }
+        };
+        const byUrl = url ? this.entries.find(entry => parseData(entry.data).url === url) : undefined;
+        if (byUrl) {
+            return this.getEntryId(byUrl);
+        }
+        const byText = text ? this.entries.find(entry => {
+            const data = parseData(entry.data);
+            return [data.de, data.en, ...Object.values(entry.localizations ?? {})].includes(text);
+        }) : undefined;
+        return byText ? this.getEntryId(byText) : undefined;
+    }
+
     getByData(data: string): CodelistEntry {
         if (!data) {
             return undefined;

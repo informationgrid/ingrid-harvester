@@ -21,33 +21,40 @@
  * ==================================================
  */
 
-import type { IndexDocument } from '../../../model/index.document.js';
-import type { IngridMetadata } from "./ingrid.metadata.js";
+import type { IndexDocument, IndexDocumentMetadata } from '../../../model/index.document.js';
 
-export type IngridOpendataIndexDocument = IndexDocument & IngridMetadata & {
-    id: string,
-    uuid: string,
-    collection: {
-        name: string
+// ---------------------------------------------------------------------------
+// OpenData/DCAT document — produced by the CKAN/DCAT-AP.de/Genesis mappers
+// ---------------------------------------------------------------------------
+
+export type IngridOpendataIndexDocument = IndexDocument & {
+    metadata: IndexDocumentMetadata & { data_type: string },
+} & IngridOpendataFields;
+
+export type IngridOpendataFields = {
+    exports?: { rdf?: string },
+    opendata?: IngridOpendataSpecific,
+};
+
+export type IngridOpendataSpecific = {
+    landing_page?: string,
+    legal_basis?: string,
+    distributions?: IngridOpendataDistribution[],
+    // full URI (dcat-ap.de politicalGeocoding level)
+    political_geocoding_level?: string,
+};
+
+export type IngridOpendataDistribution = {
+    format?: string,
+    access_url?: string,
+    modified?: string,
+    title?: string,
+    description?: string,
+    license?: {
+        url?: string,
+        name?: string,
+        attribution_by_text?: string,
     },
-    t01_object: any,
-    title: string,
-    content: string[],
-    rdf: string,
-    modified: Date,
-    description: string,
-    dcat: {
-        landingPage: string
-    },
-    contacts: any[],
-    keywords: any[],
-    legal_basis: string
-    distributions: any[],
-    political_geocoding_level_uri: string,
-    spatial: any,
-    temporal: {
-        "accrual_periodicity": string,
-        "accrual_periodicity_key": string,
-    },
-    sort_hash: string
-}
+    languages?: string[],
+    availability?: string,
+};

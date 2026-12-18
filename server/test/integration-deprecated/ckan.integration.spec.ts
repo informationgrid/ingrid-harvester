@@ -23,16 +23,17 @@
 
 import ckanGovdataUbaSettings from '../data/ckan/govdata-uba/config.json' with { type: 'json' };
 import { runImporterIntegrationTest, setupIntegrationTestLifecycle } from '../utils/integration-test-runner.js';
+import { withDeprecatedMapping } from './deprecated.util.js';
 import type { CkanSettings } from '../../app/importer/ckan/ckan.settings.js';
 
-describe('CKAN Integration Tests', function () {
+describe('Deprecated CKAN Integration Tests', function () {
     this.timeout(60000);
 
     const profile = 'ingrid';
     setupIntegrationTestLifecycle(profile);
 
     it('govdata-uba', async () => {
-        await runImporterIntegrationTest({
+        await runImporterIntegrationTest(withDeprecatedMapping({
             profile,
             expectedDocsDir: 'elasticsearch',
             mocks: [
@@ -46,7 +47,8 @@ describe('CKAN Integration Tests', function () {
                 }
             ],
             settings: ckanGovdataUbaSettings as CkanSettings,
-            baseFixture: 'test/data/ckan/govdata-uba'
-        });
+            baseFixture: 'test/data/ckan/govdata-uba',
+            expectedDocsBaseFixture: 'test/data-deprecated/ckan/govdata-uba'
+        }));
     });
 });

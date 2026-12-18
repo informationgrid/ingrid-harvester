@@ -26,12 +26,12 @@
  */
 import log4js from 'log4js';
 import * as xpath from 'xpath';
-import type { MetadataSource } from '../../../model/index.document.js';
 import type { Summary } from '../../../model/summary.js';
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
 import { normalizeDateTime } from '../../../utils/misc.utils.js';
 import type { XPathElementSelect } from '../../../utils/xpath.utils.js';
 import { Mapper } from '../../mapper.js';
+import type { MetadataSource } from '../../mapper.js';
 import { oaiXPaths } from '../oai.paths.js';
 import type { OaiSettings } from '../oai.settings.js';
 import type { Event, Record, Relation, Repository, Resource, Subject } from './lido.model.js';
@@ -258,6 +258,10 @@ export class OaiMapper extends Mapper<OaiSettings> {
     // TODO
     getModified(): Date {
         return null;
+    }
+
+    getMetadataSourceType(): string {
+        return this.settings.metadataPrefix;
     }
 
     getMetadataSource(): MetadataSource {

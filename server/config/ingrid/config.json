@@ -103,10 +103,17 @@
     }
   },
   {
-    "id": 25,
     "type": "GENESIS",
-    "description": "GENESIS Online – Statistisches Landesamt Sachsen-Anhalt",
-
+    "maxRecords": 100,
+    "startPosition": 1,
+    "catalogIds": [],
+    "rejectUnauthorizedSSL": true,
+    "rules": {
+      "containsDocumentsWithData": null
+    },
+    "maxConcurrent": 1,
+    "skipUrlCheckOnHarvest": false,
+    "timeout": 60000,
     "sourceURL": "https://genesis.sachsen-anhalt.de/webservice/rest/2020",
 
     "typeConfig": {
@@ -136,18 +143,9 @@
     "datatype": "research",
     "dataSourceName": "GENESIS Online Sachsen-Anhalt",
     "boost": null,
-
-    "maxConcurrent": 1,
-    "timeout": 60000,
-    "rejectUnauthorizedSSL": true,
-
     "blacklistedIds": [],
     "whitelistedIds": [],
     "customCode": null,
-    "rules": {
-      "containsDocumentsWithData": null
-    },
-
     "disable": true,
     "cron": {
       "full": {

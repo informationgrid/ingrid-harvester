@@ -21,39 +21,88 @@
  * ==================================================
  */
 
-import type { DateRange } from './dateRange.js';
 import type { Geometry, Point } from 'geojson';
-import type { Metadata } from './ingrid.index.document.js';
+
+// ---------------------------------------------------------------------------
+// Schema-aligned base document (shared root section across all profile schemas)
+// ---------------------------------------------------------------------------
 
 export type IndexDocument = {
-    uuid: string,
-    // TODO cleanup: we should not need extras.metadata
-    extras: {
-        metadata: HarvestingMetadata
-    },
-    metadata?: Metadata
+    id: string,
+    $schema: string,
+    metadata: IndexDocumentMetadata,
+    title: string,
+    sort_uuid?: string,
+    description?: string,
+    language?: string,
+    contacts?: IndexContact[],
+    spatials?: IndexSpatial[],
+    temporal?: IndexTemporal,
+    keywords?: IndexKeyword[],
+    references?: IndexReference[],
+    fulltext?: string[],
+    exports?: { [key: string]: string },
+    idf?: any,
 };
 
-export type HarvestingMetadata = {
-    harvested?: Date,
-    harvesting_errors?: string[],   // get errors after all operations been done
-    issued: Date,
-    is_changed?: boolean,   // has been changed from its original version by the harvesting process
-    is_valid?: boolean,     // checks validity after all operations been done
-    modified: Date,
-    quality_notes?: string[],
-    source: MetadataSource,
-    merged_from: string[],
-    deleted?: Date
+export type IndexDocumentMetadata = {
+    data_type: string,
+    created: string | null,     // ISO 8601
+    modified: string | null,    // ISO 8601
+    issued?: string | null,     // ISO 8601
+    partner?: string,
+    provider?: string,
+    language?: string,   // ISO 639-1
+    datasource?: { id: string, name: string, type?: string },
 };
 
-export type MetadataSource = {
-    source_base: string,
-    source_type: string,
-    raw_data_source?: string,
-    portal_link?: string,
-    attribution?: string
+export type IndexContact = {
+    role?: string,
+    name?: string,
+    communications?: { type: 'email' | 'phone' | 'fax' | 'website' | 'social' | 'other', value: string }[],
+    street?: string,
+    code?: string,
+    pocode?: string,
+    pobox?: string,
+    locality?: string,
+    country?: string,
+    administrative_area?: string,
 };
+
+export type IndexSpatial = {
+    name?: string,
+    geometry?: Geometry,
+    bbox?: number[],
+    wkt?: string,
+    toponym?: string[],
+    administrative?: { state?: string[], regional_key?: string },
+};
+
+export type IndexKeyword = {
+    term: string,
+    source: string,
+    id?: string,
+};
+
+export type IndexTemporal = {
+    data_temporal?: IndexTemporalItem[],
+};
+
+export type IndexTemporalItem = {
+    date_type?: 'created' | 'last_updated' | 'first_published',
+} & ({ date: string } | { date_range: { gte?: string, lte?: string } } | { date_text: string });
+
+export type IndexReference = {
+    url?: string,
+    type?: string,
+    type_ref_uri?: string,
+    title?: string,
+    explanation?: string,
+};
+
+// ---------------------------------------------------------------------------
+// Legacy types — kept for non-ingrid profiles (LVR etc.) during migration
+// ---------------------------------------------------------------------------
 
 export type GeometryInformation = {
     geometry: Geometry,
@@ -61,9 +110,4 @@ export type GeometryInformation = {
     type: string,
     description: string,
     address: string
-};
-
-export type Temporal = {
-    date_range: DateRange,
-    date_type?: string
 };

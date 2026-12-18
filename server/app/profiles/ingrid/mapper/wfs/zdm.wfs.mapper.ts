@@ -22,7 +22,6 @@
  */
 
 import type { Geometry } from 'geojson';
-import type { MetadataSource } from '../../../../model/index.document.js';
 import * as GeojsonUtils from '../../../../utils/geojson.utils.js';
 import { ingridWfsMapper } from '../ingrid.wfs.mapper.js';
 import { ZdmIdfGenerator } from './zdm.idf.generator.js';
@@ -79,7 +78,7 @@ export class ZdmWfsMapper extends ingridWfsMapper {
 
     getMapIFrame(height: number): string {
         let mapLink = '';
-        let serviceURL = encodeURIComponent(`${this.getMetadataSource().source_base}?SERVICE=WFS&VERSION=${this.baseMapper.settings.version}&`);
+        let serviceURL = encodeURIComponent(`${this.baseMapper.settings.sourceURL}?SERVICE=WFS&VERSION=${this.baseMapper.settings.version}&`);
         mapLink += '/DE/dienste/ingrid-webmap-client/frontend/prd/embed.html?layers=';
         mapLink += 'WFS%7C%7C' + encodeURIComponent(this.getTitle().replaceAll(',','') + ' (WFS)') + '%7C%7C' + serviceURL + '%7C%7C' + this.baseMapper.getTypename();
         mapLink += '%2C';
@@ -101,8 +100,8 @@ export class ZdmWfsMapper extends ingridWfsMapper {
         return this.baseMapper.getModifiedDate()
     }
 
-    getMetadataSource(): MetadataSource {
-        return this.baseMapper.getMetadataSource();
+    getMetadataSourceType(): string {
+        return this.baseMapper.getMetadataSourceType();
     }
 
     getIssued(): Date {

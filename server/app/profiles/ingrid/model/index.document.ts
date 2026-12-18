@@ -21,86 +21,182 @@
  * ==================================================
  */
 
-import type { Geometry } from 'geojson';
-import type { Distribution } from '../../../model/distribution.js';
-import type { IndexDocument } from '../../../model/index.document.js';
-import type { IngridMetadata } from "./ingrid.metadata.js";
+import type { IndexDocument, IndexDocumentMetadata, IndexTemporal } from '../../../model/index.document.js';
 
-export type IngridIndexDocument = IndexDocument & IngridMetadata & {
-    extras: {
-        hierarchy_level?: string,
+export type IngridDocumentType = 'InGridGeoDataset' | 'InGridDataCollection' | 'InGridGeoService'
+    | 'InGridInformationSystem' | 'InGridPublication' | 'InGridProject'
+    | 'InGridSpecialisedTask' | 'InGridAlgorithm';
+
+// ---------------------------------------------------------------------------
+// InGrid/ISO document — produced by the CSW/WFS mappers
+// ---------------------------------------------------------------------------
+
+export type IngridIndexDocument = IndexDocument & {
+    metadata: IndexDocumentMetadata & { data_type: 'INGRID' | 'UMWELTNAVI' },
+} & IngridFields;
+
+export type IngridFields = {
+    temporal?: IngridTemporal,
+    exports?: { iso?: string },
+    ingrid?: IngridSpecific,
+    crs?: string[],
+};
+
+export type IngridSpecific = {
+    document_type?: IngridDocumentType,
+    alternate_title?: string,
+    licenses?: IngridLicense[],
+    parent_identifier?: string,
+    datasource_identifier?: string,
+    spatial_representation?: IngridSpatialRepresentation,
+    specific_usage?: string,
+    purpose?: string,
+    conformance_result?: IngridConformanceResult[],
+    order_info?: string,
+    data_quality?: IngridDataQuality,
+    character_set?: string,
+    character_set_ref_uri?: string,
+    spatial_resolution_scale?: { scale?: number, resolution_ground?: number, resolution_scan?: number },
+    cross_references?: {
+        uuid?: string,
+        name?: string,
+        document_type?: string,
+        description?: string,
+        reference_type?: string,
+        direction?: 'IN' | 'OUT',
+    }[],
+    lineage?: { statement?: string, source?: string, process_step?: string },
+    process_step_description?: string[],
+    symbol_catalogue?: { title?: string, date?: string, version?: string }[],
+    codelist_reference?: { title?: string, date?: string, version?: string }[],
+    attribute_description?: string[],
+    spatial?: {
+        description?: string,
+        vertical_extent?: {
+            minimum?: number,
+            maximum?: number,
+            unit?: string,
+            unit_ref_uri?: string,
+            vdatum?: string,
+            vdatum_ref_uri?: string,
+        },
     },
-    collection: {
-        name: string
+    service?: {
+        type?: string,
+        classifications?: string[],
+        versions?: string[],
+        operations?: { name?: string, description?: string, access_url?: string }[],
+        environment_description?: string,
+        service_history?: string,
+        additional_information?: string,
+        has_access_constraints?: boolean,
+        doi?: { identifier?: string, general_resource_type?: string, resource_type?: string },
     },
-    distributions?: Distribution[],
-    t0: string,
-    t1: string,
-    t2: string,
-    t01_object: any,
-    hierarchylevel: string,
-    alternatetitle: string,
-    t02_address: any[],
-    title: string,
-    summary: string,
-    content: string[],
-    location: string[],
-    x1: number[],
-    x2: number[],
-    y1: number[],
-    y2: number[],
-    spatial: {
-        geometries: Geometry[]
+    publication?: {
+        author?: string,
+        publisher?: string,
+        published_in?: string,
+        place_of_publication?: string,
+        volume?: string,
+        pages?: string,
+        publication_date?: string,
+        location?: string,
+        isbn?: string,
+        publishing_house?: string,
+        document_type?: string,
+        document_type_ref_uri?: string,
+        base_data_text?: string,
+        bibliographic_data?: string,
+        explanation?: string,
     },
-    idf: string,
-    rdf?: string,
-    modified: Date,
-    capabilities_url: string[],
-    refering?: any,
-    refering_service_uuid?: string[],
-    additional_html_1: string,
-    t04_search: any,
-    t0110_avail_format: any,
-    t011_obj_geo: any,
-    t011_obj_geo_keyc: any,
-    t011_obj_geo_symc: any,
-    t011_obj_geo_scale: any,
-    t011_obj_geo_spatial_rep: any,
-    t011_obj_geo_vector: any,
-    t011_obj_geo_supplinfo: any,
-    t011_obj_serv: any,
-    t011_obj_serv_version: any,
-    t011_obj_serv_op_connpoint: any,
-    t011_obj_serv_op_depends: any,
-    t011_obj_serv_op_para: any,
-    t011_obj_serv_operation: any,
-    t011_obj_serv_op_platform: any,
-    t011_obj_topic_cat: any,
-    t012_obj_adr: any[],
-    t0113_dataset_reference: any,
-    t017_url_ref: any[],
-    t021_communication: any[],
-    object_use: {
-        terms_of_use_value: string[],
-    }
-    object_use_constraint: {
-        license_key?: string | string[],
-        license_value: string | string[],
+    project?: {
+        participants?: string,
+        manager?: string,
+        explanation?: string,
     },
-    object_access: {
-        restriction_key: string[],
-        restriction_value: string[],
-        terms_of_use: string,
+    database_collection?: {
+        catalog_categories?: { title?: string, date?: string, edition?: string }[],
+        database_content?: { parameter?: string, more_info?: string }[],
+        method?: string,
+        explanation?: string,
     },
-    object_reference?: any[],
-    parent?: {
-        object_node?: {
-            obj_uuid?: string
-        }
+    information_system?: {
+        service_type?: string,
+        version?: string[],
+        information_system?: string,
+        system_environment?: string,
+        history?: string,
+        basis_data?: string,
+        explanation?: string,
+        service_urls?: { name?: string, url?: string, explanation?: string }[],
     },
-    is_hvd: boolean,
-    spatial_system: {
-        referencesystem_value: string[],
+};
+
+export type IngridTemporal = IndexTemporal & {
+    status?: string,
+    status_ref_uri?: string,
+    maintenance_frequency?: string,
+    maintenance_frequency_ref_uri?: string,
+    user_defined_maintenance_frequency_in_sec?: string,
+};
+
+export type IngridLicense = {
+    type?: 'accessConstraints' | 'useConstraints' | 'useLimitations',
+    items?: { name: string | null, name_ref_uri?: string, source?: string }[],
+};
+
+export type IngridConformanceResult = {
+    pass?: 'conformant' | 'not-conformant' | 'not-evaluated',
+    specification?: string,
+    specification_ref_uri?: string,
+    publication_date?: string,
+    explanation?: string,
+};
+
+export type IngridDataQuality = {
+    completeness_omission?: number,
+    positional_accuracy?: {
+        horizontal?: number,
+        vertical?: number,
     },
-    sort_hash: string
-}
+    qualities?: {
+        type?: 'completenessComission' | 'conceptualConsistency' | 'domainConsistency'
+             | 'formatConsistency' | 'topologicalConsistency' | 'temporalConsistency'
+             | 'thematicClassificationCorrectness' | 'nonQuantitativeAttributeAccuracy'
+             | 'quantitativeAttributeAccuracy' | 'relativeInternalPositionalAccuracy',
+        measure_type?: string,
+        measure_type_ref_uri?: string,
+        value?: number,
+        parameter?: string,
+    }[],
+};
+
+export type IngridSpatialRepresentationType = 'text' | 'vector' | 'tin' | 'video' | 'stereomodel' | 'grid';
+
+export type IngridSpatialRepresentation = {
+    types?: IngridSpatialRepresentationType[],
+    vector?: {
+        topology?: string,
+        geometry_type?: string,
+        number?: number,
+    }[],
+    grid?: {
+        axes?: { label?: string, number?: number, resolution?: number }[],
+        available_parameters?: boolean,
+        number_dimensions?: number,
+        cell_geometry?: string,
+        cell_geometry_ref_uri?: string,
+        rectified?: {
+            checkpoint_availability?: boolean,
+            checkpoint_description?: string,
+            corner_points?: string,
+            point_in_pixel?: string,
+            point_in_pixel_ref_uri?: string,
+        },
+        referenced?: {
+            orientation_parameter_availability?: boolean,
+            control_point_availability?: boolean,
+            parameters?: string,
+        },
+    },
+};

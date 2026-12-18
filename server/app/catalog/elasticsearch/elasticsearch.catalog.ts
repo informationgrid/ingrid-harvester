@@ -22,7 +22,6 @@
  */
 
 import type { ElasticsearchCatalogSettings } from '@shared/catalog.js';
-import log4js from 'log4js';
 import type { Observer } from 'rxjs';
 import type { ImporterSettings } from '../../importer/importer.settings.js';
 import type { ImportLogMessage } from '../../model/import.result.js';
@@ -31,11 +30,9 @@ import type { Summary } from '../../model/summary.js';
 import { ElasticsearchFactory } from '../../persistence/elastic.factory.js';
 import type { ElasticsearchUtils, EsOperation } from '../../persistence/elastic.utils.js';
 import { ProfileFactoryLoader } from '../../profiles/profile.factory.loader.js';
-import { Catalog } from '../catalog.factory.js';
+import { Catalog, type CatalogColumnType } from '../catalog.factory.js';
 
-const log = log4js.getLogger(import.meta.filename);
-
-export abstract class ElasticsearchCatalog extends Catalog<IndexDocument, ElasticsearchCatalogSettings, EsOperation> {
+export abstract class ElasticsearchCatalog<C extends CatalogColumnType = IndexDocument> extends Catalog<C, ElasticsearchCatalogSettings, EsOperation> {
 
     protected readonly elastic: ElasticsearchUtils;
 

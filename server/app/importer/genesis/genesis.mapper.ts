@@ -25,9 +25,8 @@ import type { Logger } from 'log4js';
 import log4js from 'log4js';
 import type { DateRange } from '../../model/dateRange.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { MetadataSource } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
-import { Mapper } from '../mapper.js';
+import { Mapper, type MetadataSource } from '../mapper.js';
 import type { GenesisSettings } from './genesis.settings.js';
 import { generateUuid } from "../../profiles/ingrid/ingrid.utils.js";
 import dayjs from '../../utils/dayjs.js';
@@ -65,6 +64,11 @@ export class GenesisMapper extends Mapper<GenesisSettings> {
         return this.harvestTime;
     }
 
+    getMetadataSourceType(): string {
+        return 'GENESIS';
+    }
+
+    // legacy metadata shape still consumed by non-migrated profiles and the deprecated document kinds
     getMetadataSource(): MetadataSource {
         return {
             source_base: this.settings.sourceURL,
@@ -168,7 +172,7 @@ export class GenesisMapper extends Mapper<GenesisSettings> {
 
     getContact() {
         const contacts = [];
-        if (this.getPublisher().name) {
+        if (this.getPublisher()?.name) {
             contacts.push({
                 name: this.getPublisher().name,
                 role: 10

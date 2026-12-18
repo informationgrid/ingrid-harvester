@@ -29,10 +29,10 @@ import type { Geometry, Point } from 'geojson';
 import log4js from 'log4js';
 import { throwError } from 'rxjs';
 import * as xpath from 'xpath';
-import type { Agent, Contact, Organization, Person } from '../../model/agent.js';
+import type { Agent, Contact } from '../../model/agent.js';
 import type { DateRange } from '../../model/dateRange.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import { DcatLicensesUtils } from '../../utils/dcat.licenses.utils.js';
 import { DcatPeriodicityUtils } from '../../utils/dcat.periodicity.utils.js';
@@ -45,6 +45,7 @@ import { UrlUtils } from '../../utils/url.utils.js';
 import type { XPathElementSelect } from '../../utils/xpath.utils.js';
 import { DCAT_CATEGORY_URL, DCAT_THEMES, dcatThemeUriFromKeyword } from '../dcatap/dcatap.utils.js';
 import { Mapper } from '../mapper.js';
+import type { MetadataSource } from '../mapper.js';
 import { namespaces } from '../namespaces.js';
 import type { ToElasticMapper } from '../to.elastic.mapper.js';
 import type { CswSettings } from './csw.settings.js';
@@ -95,10 +96,10 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata()
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         }
     }
 
@@ -254,7 +255,7 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
 
     }
 
-    async getPublisher(): Promise<Person[] | Organization[]> {
+    async getPublisher(): Promise<Agent[]> {
         let publishers = [];
         let otherContacts = [];
         // Look up contacts for the dataset first and then the metadata contact
@@ -307,7 +308,7 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
         }
     }
 
-    async getMaintainers(): Promise<Person[] | Organization[]> {
+    async getMaintainers(): Promise<Agent[]> {
         let maintainers = [];
         let otherContacts = [];
         // Look up contacts for the dataset first and then the metadata contact
@@ -412,7 +413,7 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
     async getDisplayContacts() {
 
         let contactPoint = await this.getContactPoint();
-        let displayContact: Person;
+        let displayContact: Agent;
 
         if (contactPoint) {
             let displayName;
@@ -503,6 +504,10 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
 
         this.fetched.keywords[mandatoryKws.join()] = keywords;
         return keywords;
+    }
+
+    getMetadataSourceType(): string {
+        return 'csw';
     }
 
     getMetadataSource(): MetadataSource {
@@ -914,7 +919,7 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
         return this.record.toString();
     }
 
-    getCreator(): Person[] {
+    getCreator(): Agent[] {
         let creators = [];
         // Look up contacts for the dataset first and then the metadata contact
         let queries = [
@@ -977,7 +982,7 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
         return undefined;
     }
 
-    getOriginator(): Person[] {
+    getOriginator(): Agent[] {
 
         let originators: any[] = [];
 
@@ -1000,18 +1005,14 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
                     if (!name && !org) continue;
 
                     let originator: Agent = {
+                        name: name ? name.textContent : org.textContent,
                         homepage: url ? url.textContent : undefined,
                         mbox: email ? email.textContent : undefined
                     };
-                    if (name) {
-                        (<Person>originator).name = name.textContent
-                    } else {
-                        (<Organization>originator).name = org.textContent
-                    }
 
                     let alreadyPresent = originators.filter(other => {
-                        return other.name === (<Person>originator).name
-                            && other.organization === (<Organization>originator).name
+                        return other.name === originator.name
+                            && other.organization === originator.name
                             && other.mbox === originator.mbox
                             && other.homepage === originator.homepage;
                     }).length > 0;
@@ -1041,13 +1042,12 @@ export class CswMapper extends Mapper<CswSettings> implements ToElasticMapper<In
         return contactPoint; // TODO index all contacts
     }
 
-    async getContactPoints(): Promise<(Contact & { role?: string })[]> {
-        let others = [];
+    async getContactPoints(queries: string[] = [
         // Look up contacts for the dataset first and then the metadata contact
-        let queries = [
-            './gmd:identificationInfo/gmd:MD_DataIdentification/gmd:pointOfContact/gmd:CI_ResponsibleParty',
-            './gmd:contact/gmd:CI_ResponsibleParty'
-        ];
+        './gmd:identificationInfo/gmd:MD_DataIdentification/gmd:pointOfContact/gmd:CI_ResponsibleParty',
+        './gmd:contact/gmd:CI_ResponsibleParty'
+    ]): Promise<(Contact & { role?: string })[]> {
+        let others = [];
         for (let i = 0; i < queries.length; i++) {
             let contacts = CswMapper.select(queries[i], this.record);
             for (let j = 0; j < contacts.length; j++) {

@@ -24,13 +24,13 @@
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
 import { createEsId } from '../lvr.utils.js';
 import { v5 as uuidv5 } from 'uuid';
-import type { GeometryInformation, Temporal } from '../../../model/index.document.js';
+import type { GeometryInformation } from '../../../model/index.document.js';
 import type { DocumentFactory } from '../../../model/index.document.factory.js';
-import type { IngridIndexDocument, Keyword, Spatial } from '../../../model/ingrid.index.document.js';
+import { ProfileFactoryLoader } from '../../profile.factory.loader.js';
 import type { JsonMapper } from '../../../importer/json/json.mapper.js';
 import type { KldMapper } from '../../../importer/kld/kld.mapper.js';
 import type { License } from '@shared/license.model.js';
-import type { LvrIndexDocument, Media, Person, Relation, Source } from '../model/index.document.js';
+import type { Keyword, LvrBaseDocument, LvrIndexDocument, Media, Person, Relation, Source, Spatial, Temporal } from '../model/index.document.js';
 import type { OaiMapper as OaiLidoMapper } from '../../../importer/oai/lido/oai.mapper.js';
 import type { OaiMapper as OaiModsMapper } from '../../../importer/oai/mods/oai.mapper.js';
 
@@ -52,11 +52,17 @@ export abstract class LvrMapper<M extends OaiLidoMapper | OaiModsMapper | KldMap
         return null;
     }
 
+    // no index-lvr.json schema exists yet - ProfileFactory.validateIndexDocument() no-ops until
+    // one is authored (see server/app/profiles/profile.factory.ts's getIndexSchemaByName()).
+    getSchemaName(): string {
+        return ProfileFactoryLoader.get().getProfileName();
+    }
+
     async createIndexDocument(): Promise<LvrIndexDocument> {
         // ignore empty date ranges
         const temporals = this.getTemporal()?.filter((t: Temporal) => t.date_range.gte || t.date_range.lte);
 
-        let ingridDocument: IngridIndexDocument = {
+        let ingridDocument: LvrBaseDocument = {
             id: this.getUrlSafeIdentifier(),
             sort_uuid: this.getGeneratedUUID(),
             schema_version: '0.0.2-SNAPSHOT',
@@ -101,13 +107,12 @@ export abstract class LvrMapper<M extends OaiLidoMapper | OaiModsMapper | KldMap
         };
 
         result.extras.metadata.merged_from.push(createEsId(result));
-        result.extras.metadata.harvesting_errors = this.baseMapper.getHarvestingErrors();
-        // result.extras.metadata.is_valid = mapper.isValid(result);
+
         // let qualityNotes = mapper.getQualityNotes();
         // if (qualityNotes?.length > 0) {
-        //     result.extras.metadata['quality_notes'] = qualityNotes;
         // }
         this.baseMapper.executeCustomCode(result);
+        ProfileFactoryLoader.get().validateIndexDocument(result, this.getSchemaName());
 
         return result;
     }

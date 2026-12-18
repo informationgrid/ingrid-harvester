@@ -55,6 +55,7 @@ export class CodelistRepository {
         this.readList("codelist_111.xml", "ident", "name");
         this.readList("codelist_502.xml");
         this.readList("codelist_505.xml");
+        this.readList("codelist_509.xml");
         this.readList("codelist_510.xml");
         this.readList("codelist_515.xml");
         this.readList("codelist_518.xml");
@@ -63,9 +64,19 @@ export class CodelistRepository {
         this.readList("codelist_527.xml");
         this.readList("codelist_528.xml");
         this.readList("codelist_2000.xml");
+        this.readList("codelist_2100.xml");
+        this.readList("codelist_3385.xml");
+        this.readList("codelist_6005.xml");
         this.readList("codelist_6010.xml");
+        this.readList("codelist_6100.xml");
+        this.readList("codelist_6350.xml");
+        this.readList("codelist_6360.xml");
         this.readList("codelist_6500.xml");
         this.readList("codelist_6400.xml", "id", "de");
+        // data quality measure types (one codelist per quality type, no ISO value)
+        for (const id of ['7109', '7112', '7113', '7114', '7115', '7120', '7125', '7126', '7127', '7128']) {
+            this.readList(`codelist_${id}.xml`);
+        }
     }
 
     private readList(file: string, indexKey: string = 'id', valueKey: string = 'iso') {
@@ -106,6 +117,10 @@ export class CodelistRepository {
 
     getEntries(codelistId: string): CodelistEntry[] {
         return this.lists.get(codelistId)?.getEntries() ?? [];
+    }
+
+    getIdByUrlOrText(codelistId: string, url?: string, text?: string): string | undefined {
+        return this.lists.get(codelistId)?.getIdByUrlOrText(url, text);
     }
 
     getByData(codelistId: string, data: string): CodelistEntry {

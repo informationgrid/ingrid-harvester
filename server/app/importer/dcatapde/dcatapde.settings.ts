@@ -34,5 +34,5 @@ export const dcatapdeDefaults: DcatapdeSettings = {
 
 export const dcatapdeCapabilities: ImporterCapabilities = {
     isIncrementalSupported: false,
-    supportedCatalogTypes: ['elasticsearch', 'piveau', 'csw']
+    supportedCatalogTypes: ['elasticsearch', 'piveau', 'csw', 'directus']
 };

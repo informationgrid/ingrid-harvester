@@ -26,10 +26,10 @@ import type { License } from '@shared/license.model.js';
 import log4js from 'log4js';
 import { DataFactory, type Store } from 'n3';
 import { throwError } from 'rxjs';
-import type { Contact, Person } from '../../model/agent.js';
+import type { Agent, Contact } from '../../model/agent.js';
 import type { DateRange } from '../../model/dateRange.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import { DcatLicensesUtils } from '../../utils/dcat.licenses.utils.js';
 import { DcatPeriodicityUtils } from '../../utils/dcat.periodicity.utils.js';
@@ -38,7 +38,7 @@ import type { RequestOptions } from '../../utils/http-request.utils.js';
 import { RequestDelegate } from '../../utils/http-request.utils.js';
 import * as MiscUtils from '../../utils/misc.utils.js';
 import { UrlUtils } from '../../utils/url.utils.js';
-import { Mapper } from '../mapper.js';
+import { Mapper, type MetadataSource } from '../mapper.js';
 import { namespaces } from '../namespaces.js';
 import type { ToDcatapdeMapper } from '../to.dcatapde.mapper.js';
 import type { ToElasticMapper } from '../to.elastic.mapper.js';
@@ -170,10 +170,10 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
     }
 
@@ -279,8 +279,8 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
         return license;
     }
 
-    protected extractAgents(predicateUri: string): Person[] {
-        const agents: Person[] = [];
+    protected extractAgents(predicateUri: string): Agent[] {
+        const agents: Agent[] = [];
         const agentTerms = this.getObjects(this.datasetSubject, predicateUri);
 
         for (const agentTerm of agentTerms) {
@@ -298,7 +298,7 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
                 || this.getFirstObject(agentSubject, namespaces.VCARD + 'hasEmail');
 
             if (name) {
-                const info: Person = { name };
+                const info: Agent = { name };
                 if (mboxObj) {
                     info.mbox = mboxObj.value.replace(/^mailto:/, '');
                 }
@@ -308,7 +308,7 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
         return agents;
     }
 
-    getPublisher(): Person[] {
+    getPublisher(): Agent[] {
         if (this.fetched.publishers != null) {
             return this.fetched.publishers;
         }
@@ -320,11 +320,11 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
         return publishers;
     }
 
-    getCreator(): Person[] {
+    getCreator(): Agent[] {
         return this.extractAgents(namespaces.DCT + 'creator');
     }
 
-    getMaintainer(): Person[] {
+    getMaintainer(): Agent[] {
         return this.extractAgents(namespaces.DCT + 'maintainer');
     }
 
@@ -378,11 +378,15 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
         return super.shouldBeSkipped();
     }
 
+    getMetadataSourceType(): string {
+        return 'dcat';
+    }
+
+    // legacy metadata shape still consumed by non-migrated profiles and the deprecated document kinds
     getMetadataSource(): MetadataSource {
         const portalLink = this.datasetSubject.termType === 'NamedNode' ? this.datasetSubject.value : undefined;
         return {
             source_base: this.settings.sourceURL,
-            raw_data_source: undefined,
             source_type: 'dcat',
             portal_link: portalLink,
             attribution: this.settings.defaultAttribution
@@ -791,8 +795,8 @@ export class DcatapMapper<S extends DcatapSettings = DcatapSettings> extends Map
     /**
      * @returns all agents of the given property; unlike `extractAgents()`, any agent type is accepted
      */
-    getAgents(predicateUri: string): Person[] {
-        const agents: Person[] = [];
+    getAgents(predicateUri: string): Agent[] {
+        const agents: Agent[] = [];
         for (const agentTerm of this.getObjects(this.datasetSubject, predicateUri)) {
             const agentSubject = agentTerm as Quad_Subject;
             const name = this.getFirstLiteral(agentSubject, namespaces.FOAF + 'name')

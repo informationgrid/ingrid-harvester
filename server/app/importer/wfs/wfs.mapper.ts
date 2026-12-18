@@ -24,16 +24,17 @@
 import type { Geometry, Point } from 'geojson';
 import log4js from 'log4js';
 import { throwError } from 'rxjs';
-import type { Contact, Organization, Person } from '../../model/agent.js';
+import type { Agent, Contact } from '../../model/agent.js';
 import type { Catalog } from '../../model/dcatApPlu.model.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import * as GeoJsonUtils from '../../utils/geojson.utils.js';
 import type { RequestOptions } from '../../utils/http-request.utils.js';
 import { RequestDelegate } from '../../utils/http-request.utils.js';
 import type { XPathNodeSelect } from '../../utils/xpath.utils.js';
 import { Mapper } from '../mapper.js';
+import type { MetadataSource } from '../mapper.js';
 import type { ToElasticMapper } from '../to.elastic.mapper.js';
 import type { FeatureInfo, FeatureTypeInfo } from './wfs.importer.js';
 import type { WfsSettings } from './wfs.settings.js';
@@ -86,23 +87,23 @@ export class WfsMapper extends Mapper<WfsSettings> implements ToElasticMapper<In
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
     }
 
-    async getPublisher(): Promise<Person[] | Organization[]> {
+    async getPublisher(): Promise<Agent[]> {
         // return [this.fetched.catalog.publisher];
         return null;
     }
 
-    async getMaintainers(): Promise<Person[] | Organization[]> {
+    async getMaintainers(): Promise<Agent[]> {
         return [this.fetched.maintainer];
     }
 
-    async getContributors(): Promise<Person[] | Organization[]> {
+    async getContributors(): Promise<Agent[]> {
         return undefined
     }
 
@@ -139,6 +140,10 @@ export class WfsMapper extends Mapper<WfsSettings> implements ToElasticMapper<In
 
     getGeneratedId(): string {
         return this.gmlId;
+    }
+
+    getMetadataSourceType(): string {
+        return 'wfs';
     }
 
     getMetadataSource(): MetadataSource {

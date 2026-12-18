@@ -28,12 +28,13 @@ import type { License } from '@shared/license.model.js';
 import type { Geometry } from 'geojson';
 import log4js from 'log4js';
 import type { ToElasticMapper } from '../../importer/to.elastic.mapper.js';
-import type { Contact, Organization, Person } from '../../model/agent.js';
-import type { IndexDocument } from '../../model/index.document.js';
+import type { Agent, Contact } from '../../model/agent.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import type { LvrDateRange, Media, Relation } from '../../profiles/lvr/model/index.document.js';
 import * as MiscUtils from '../../utils/misc.utils.js';
 import { Mapper } from '../mapper.js';
+import type { MetadataSource } from '../mapper.js';
 import type { Document, ObjectResponse, RelatedObject } from './kld.api.js';
 import { getDocumentUrl, MediaType, RelationType } from './kld.api.js';
 import type { KldSettings } from './kld.settings.js';
@@ -55,10 +56,10 @@ export class KldMapper extends Mapper<KldSettings> implements ToElasticMapper<In
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
     }
 
@@ -131,7 +132,11 @@ export class KldMapper extends Mapper<KldSettings> implements ToElasticMapper<In
         };
     }
 
-    getMetadataSource() {
+    getMetadataSourceType(): string {
+        return 'kld';
+    }
+
+    getMetadataSource(): MetadataSource {
         let link = `${this.settings.sourceURL}Objekt/${this.id}`;
         return {
             source_base: this.settings.sourceURL,
@@ -169,9 +174,9 @@ export class KldMapper extends Mapper<KldSettings> implements ToElasticMapper<In
         return new Promise((resolve) => resolve(contact));
     }
 
-    async getPublisher(): Promise<Person[] | Organization[]> {
+    async getPublisher(): Promise<Agent[]> {
         // TODO not used?
-        const publisher: Person = {
+        const publisher: Agent = {
             name: this.record.Datenherkunft?.Name,
         };
         return new Promise((resolve) => resolve([publisher]));

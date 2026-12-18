@@ -21,19 +21,22 @@
  * ==================================================
  */
 
+import turfBbox from '@turf/bbox';
 import type { Geometry } from 'geojson';
 import log4js from 'log4js';
 import { DcatapIsoMapper } from '../../../importer/dcatap/dcatap.iso.mapper.js';
 import { CRS_URL_PATTERN, DcatapMapper, INSPIRE_THEME_URL, ISO_METADATA_STANDARD_NAME, ISO_METADATA_STANDARD_VERSION } from '../../../importer/dcatap/dcatap.mapper.js';
-import type { ToElasticMapper } from '../../../importer/to.elastic.mapper.js';
 import type { DateRange } from '../../../model/dateRange.js';
 import type { Distribution } from '../../../model/distribution.js';
+import type { IndexContact, IndexSpatial } from '../../../model/index.document.js';
 import { DcatLicensesUtils } from '../../../utils/dcat.licenses.utils.js';
 import * as MiscUtils from '../../../utils/misc.utils.js';
 import * as XpathUtils from '../../../utils/xpath.utils.js';
-import type { IngridOpendataIndexDocument } from '../model/opendataindex.document.js';
+import type { IngridDocumentType } from '../model/index.document.js';
+import type { IngridOpendataDistribution } from '../model/opendataindex.document.js';
+import type { IngridOpendataDeprecatedIndexDocument } from '../model/opendataindex.document.deprecated.js';
 import { CodelistRepository } from '../utils/codelist.repository.js';
-import { ingridMapper } from './ingrid.mapper.js';
+import { ingridMapper, type DocumentKind } from './ingrid.mapper.js';
 
 const log = log4js.getLogger(import.meta.filename);
 
@@ -46,21 +49,43 @@ const ISO_MAINTENANCE_FREQUENCY: Record<string, string> = {
 const HVD_LEGISLATION_URL = 'http://data.europa.eu/eli/reg_impl/2023/138';
 const EU_ACCESS_RIGHT_PUBLIC_URL = 'http://publications.europa.eu/resource/authority/access-right/PUBLIC';
 
-export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends ingridMapper<M> implements ToElasticMapper<IngridOpendataIndexDocument> {
+export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends ingridMapper<M> {
 
-    async createIndexDocument(): Promise<IngridOpendataIndexDocument> {
-        // TODO this workaround should be removed once we have a unified index format
-        if (this.baseMapper.settings.createGeometadata) {
-            return await super.createIndexDocument() as any;
-        }
-        let result: IngridOpendataIndexDocument = {
-            ...this.getIngridMetadata(this.baseMapper.settings),
-            metadata: this.getMetaMetadata(),
+    // createGeometadata: the dataset is also exported as CSW ISO 19139 -> InGrid document instead of opendata
+    protected getDefaultDocumentKind(): DocumentKind {
+        return this.baseMapper.settings.createGeometadata ? 'ingrid' : 'opendata';
+    }
+
+    protected override getDocumentBuilders() {
+        return {
+            ...super.getDocumentBuilders(),
+            'opendata-deprecated': () => this.buildOpendataDeprecatedDocument(),
+            'ingrid-deprecated': () => this.buildIngridDeprecatedDocument(),
+        };
+    }
+
+    // the pre-migration ("opendata") document shape - see ingridCkanMapper's equivalent for context
+    private async buildOpendataDeprecatedDocument(): Promise<IngridOpendataDeprecatedIndexDocument> {
+        const settings = this.baseMapper.settings;
+        let result: IngridOpendataDeprecatedIndexDocument = {
+            ...this.getCustomEntries(),
+            iPlugId: settings.iPlugId,
+            partner: settings.partner?.split(',').map(p => p.trim()),
+            provider: settings.provider?.split(',').map(p => p.trim()),
+            organisation: this.transformToIgcDomainId(settings.provider, "111"),
+            datatype: settings.datatype?.split(',').map(p => p.trim()) ?? ["default"],
+            dataSourceName: settings.dataSourceName,
+            boost: settings.boost,
+            isfolder: "false",
+            metadata: {
+                created: null,
+                modified: this.getModifiedDate(),
+            },
             id: this.getGeneratedId(),
             uuid: this.getGeneratedId(),
             modified: this.getModifiedDate(),
             collection: {
-                name: this.baseMapper.settings.dataSourceName,
+                name: settings.dataSourceName,
             },
             extras: {
                 metadata: {
@@ -73,7 +98,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
                     merged_from: []
                 }
             },
-            sort_hash: this.getSortHash(),
+            sort_hash: this.getSortUuid(),
             content: null, // assigned after
             rdf: null, // assigned after,
             t01_object: {
@@ -84,15 +109,16 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
             dcat: {
                 landingPage: this.baseMapper.getLandingPage()
             },
-            contacts: this.getContacts(),
+            contacts: this.getOldContacts(),
             keywords: this.getKeywords(),
             legal_basis: this.getLegalBasis(),
-            distributions: await this.getDistributions(),
-            political_geocoding_level_uri: this.getPoliticalGeocodingLevelURI(),
+            // getDistributions() is typed for the new shape (IngridOpendataDistribution) - use the base
+            // importer mapper's distributions, matching the old field layout
+            distributions: await this.baseMapper.getDistributions(),
+            political_geocoding_level_uri: this.getPoliticalGeocodingLevel(),
             spatial: {
                 geometries: this.getSpatial()
             },
-            // temporal: this.getTemporal(),
             temporal: {
                 "accrual_periodicity": "",
                 "accrual_periodicity_key": ""
@@ -101,9 +127,6 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         result.content = this.getContent(result);
         // add "rdf" at the end, so it does not get included in the "content" array
         result.rdf = this.getHarvestedData();
-
-        this.executeCustomCode(result);
-
         return result;
     }
 
@@ -140,21 +163,11 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         return result;
     }
 
-    /**
-     * `dcatde:legalBasis` is DCAT-AP.de, mapped by `ingridDcatapdeMapper` only
-     */
-    protected getLegalBasis(): string | undefined {
-        return undefined;
-    }
+    // legal_basis and political_geocoding_level (dcatde:legalBasis, dcatde:politicalGeocodingLevelURI) are
+    // DCAT-AP.de, mapped by ingridDcatapdeMapper only (ingridMapper returns undefined)
 
-    /**
-     * `dcatde:politicalGeocodingLevelURI` is DCAT-AP.de, mapped by `ingridDcatapdeMapper` only
-     */
-    protected getPoliticalGeocodingLevelURI(): string | undefined {
-        return undefined;
-    }
-
-    getContacts() {
+    // contacts in the pre-migration ("opendata-deprecated") shape
+    protected getOldContacts(): any[] {
         return [
             ...this.baseMapper.getPublisher().map(contact => {return {role: this.getRoleId("publisher"), ...contact}}),
             ...this.baseMapper.getCreator().map(contact => {return {role: this.getRoleId("creator"), ...contact}}),
@@ -162,11 +175,56 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         ];
     }
 
+    protected toIndexContact(role: string) {
+        return (agent: { name: string, homepage?: string, mbox?: string }): IndexContact => {
+            const communications: IndexContact['communications'] = [];
+            if (agent.mbox) communications.push({ type: 'email', value: agent.mbox });
+            if (agent.homepage) communications.push({ type: 'website', value: agent.homepage });
+            return {
+                role,
+                name: agent.name,
+                communications: communications.length ? communications : undefined,
+            };
+        };
+    }
+
+    async getContacts(): Promise<IndexContact[]> {
+        return [
+            ...this.baseMapper.getPublisher().map(this.toIndexContact('publisher')),
+            ...this.baseMapper.getCreator().map(this.toIndexContact('creator')),
+            ...this.baseMapper.getMaintainer().map(this.toIndexContact('maintainer')),
+        ];
+    }
+
+    async getRdf(): Promise<string> {
+        return this.getHarvestedData();
+    }
+
+    getLandingPage(): string {
+        return this.baseMapper.getLandingPage();
+    }
+
+    getSpatials(): IndexSpatial[] {
+        const geometry = this.baseMapper.getSpatial();
+        return geometry ? [{ geometry, bbox: turfBbox(geometry) }] : undefined;
+    }
+
+    // live "ingrid" kind (createGeometadata) - the other ingrid.* fields are not mapped from DCAT-AP yet
+    getDocumentType(): IngridDocumentType {
+        return 'InGridGeoDataset';
+    }
+
+    getIso(): string {
+        return this.createCswIsoDocument();
+    }
+
     getDescription() {
         return this.baseMapper.getDescription();
     }
 
-    getTemporal(): DateRange[] {
+    // DCAT-AP temporal for the "ingrid-deprecated" getters (getT0/getT1/getT2/getT01_object); the new
+    // index field (getTemporal(): IndexTemporal) is not mapped from DCAT-AP
+    protected getDateRanges(): DateRange[] {
         return this.baseMapper.getTemporal();
     }
 
@@ -199,8 +257,14 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         return this.baseMapper.getAlternativeTitles()[0];
     }
 
+    // "ingrid-deprecated": the pre-merge output of this mapper (`main`) was the first alternative title as a
+    // plain string, not an array like the CSW mappers - kept unchanged for the deprecated index format
+    getAlternateTitleDeprecated(): string[] {
+        return this.getAlternateTitle() as unknown as string[];
+    }
+
     getT0() {
-        const temporal = this.getTemporal()?.[0];
+        const temporal = this.getDateRanges()?.[0];
         if (temporal && temporal.gte?.getTime() === temporal.lte?.getTime()) {
             return this.formatDate(temporal.gte);
         }
@@ -208,7 +272,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
     }
 
     getT1() {
-        const temporal = this.getTemporal()?.[0];
+        const temporal = this.getDateRanges()?.[0];
         if (temporal && temporal.gte?.getTime() !== temporal.lte?.getTime()) {
             return temporal.gte ? this.formatDate(temporal.gte) : '00000000';
         }
@@ -216,7 +280,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
     }
 
     getT2() {
-        const temporal = this.getTemporal()?.[0];
+        const temporal = this.getDateRanges()?.[0];
         if (temporal && temporal.gte?.getTime() !== temporal.lte?.getTime()) {
             return temporal.lte ? this.formatDate(temporal.lte) : '99999999';
         }
@@ -240,7 +304,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
             time_to: undefined,
             time_period: this.getTimePeriod()
         };
-        const temporal = this.getTemporal()?.[0];
+        const temporal = this.getDateRanges()?.[0];
         if (temporal) {
             if (temporal.gte && temporal.lte) {
                 result.time_type = temporal.gte.getTime() === temporal.lte.getTime() ? 'am' : 'von';
@@ -376,7 +440,7 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         return rights.length ? { terms_of_use_value: rights } : undefined;
     }
 
-    getObjectUseConstraint() {
+    getObjectUseConstraintDeprecated() {
         const licenseKeys = [];
         const licenseValues = [];
         for (const license of this.baseMapper.getLicenses()) {
@@ -465,7 +529,22 @@ export class ingridDcatapMapper<M extends DcatapMapper = DcatapMapper> extends i
         return role;
     }
 
-    async getDistributions(): Promise<Distribution[]> {
+    async getDistributionsDeprecated(): Promise<Distribution[]> {
         return await this.baseMapper.getDistributions();
+    }
+
+    async getDistributions(): Promise<IngridOpendataDistribution[]> {
+        const distributions = await this.baseMapper.getDistributions();
+        // DcatapMapper also sets languages and availability, which the base Distribution type does not declare
+        return (distributions as (typeof distributions[number] & { languages?: string[], availability?: string })[])?.map(d => ({
+            format: d.format?.[0],
+            access_url: d.accessURL ?? d.access_url,
+            modified: d.modified?.toISOString(),
+            title: d.title,
+            description: d.description,
+            license: this.getDistributionLicense(d.license),
+            languages: d.languages?.length ? d.languages : undefined,
+            availability: d.availability || undefined,
+        }));
     }
 }

@@ -25,7 +25,7 @@ import log4js from 'log4js';
 import type { Observer } from 'rxjs';
 import { ElasticsearchCatalog } from '../../../catalog/elasticsearch/elasticsearch.catalog.js';
 import type { ImporterSettings } from '../../../importer/importer.settings.js';
-import type { Bucket, PrioritizedBucket } from '../../../model/bucket.js';
+import type { Bucket, BucketDocument } from '../../../model/bucket.js';
 import type { ImportLogMessage } from '../../../model/import.result.js';
 import type { EsOperation } from '../../../persistence/elastic.utils.js';
 import { createEsId } from '../lvr.utils.js';
@@ -36,7 +36,7 @@ const log = log4js.getLogger(import.meta.filename);
 const SOURCE_STALENESS_THRESHOLD_DAYS = parseInt(process.env.SOURCE_STALENESS_THRESHOLD_DAYS ?? '1');
 
 
-export class LvrElasticsearchCatalog extends ElasticsearchCatalog {
+export class LvrElasticsearchCatalog extends ElasticsearchCatalog<LvrIndexDocument> {
 
     private existingSources: Map<string, Source> = new Map();
 
@@ -60,21 +60,23 @@ export class LvrElasticsearchCatalog extends ElasticsearchCatalog {
         let box: EsOperation[] = [];
 
         // find primary document
-        let { mainDocument, documents } = this.prioritizeAndFilter(bucket);
+        let { entry, duplicates } = this.prioritizeAndFilter(bucket);
+        let mainDocument = entry.document;
 
         // shortcut - if all documents in the bucket should be deleted, delete the document from ES
-        let deleteDocument = mainDocument.extras.metadata.deleted != null;
-        bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.extras.metadata.deleted != null);
+        let deleteDocument = entry.deleted != null;
+        bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.deleted != null);
         if (deleteDocument) {
             return [{ operation: 'delete', _id: createEsId(mainDocument) }];
         }
 
         // deduplication
-        for (let [id, duplicate] of documents) {
+        for (let [id, duplicate] of duplicates) {
             let old_id = createEsId(mainDocument);
-            let duplicate_id = createEsId(duplicate);
-            mainDocument = this.deduplicate(mainDocument, duplicate);
+            let duplicate_id = createEsId(duplicate.document);
+            mainDocument = this.deduplicate(mainDocument, duplicate.document);
             let document_id = createEsId(mainDocument);
+            mainDocument.extras.metadata.merged_from ??= [];
             mainDocument.extras.metadata.merged_from.push(duplicate_id);
             // remove dataset with old_id if it differs from the newly created id
             if (old_id != document_id) {
@@ -124,32 +126,35 @@ export class LvrElasticsearchCatalog extends ElasticsearchCatalog {
         return box;
     }
 
-    private prioritizeAndFilter(bucket: Bucket<LvrIndexDocument>): PrioritizedBucket<LvrIndexDocument> {
+    private prioritizeAndFilter(bucket: Bucket<LvrIndexDocument>): {
+        entry: BucketDocument<LvrIndexDocument>,
+        duplicates: Map<string | number, BucketDocument<LvrIndexDocument>>
+    } {
         // initialize records map
-        const records: Map<string, Map<string | number, LvrIndexDocument>> = new Map<string, Map<string | number, LvrIndexDocument>>();
-        for (const [id, document] of bucket.documents) {
-            let sourceType = document.extras.metadata.source.source_type;
+        let records: Map<string, Map<string | number, BucketDocument<LvrIndexDocument>>> = new Map<string, Map<string | number, BucketDocument<LvrIndexDocument>>>();
+        for (let [id, entry] of bucket.documents) {
+            let sourceType = entry.document.extras?.metadata?.source?.source_type;
             let sourceMap = records.get(sourceType);
             if (sourceMap == null) {
-                sourceMap = new Map<string | number, LvrIndexDocument>();
+                sourceMap = new Map<string | number, BucketDocument<LvrIndexDocument>>();
                 records.set(sourceType, sourceMap);
             }
-            sourceMap.set(id, document);
+            sourceMap.set(id, entry);
         }
 
-        let mainDocument: LvrIndexDocument;
-        const documents: Map<string | number, LvrIndexDocument> = new Map<string | number, LvrIndexDocument>();
+        let mainEntry: BucketDocument<LvrIndexDocument>;
+        let duplicates: Map<string | number, BucketDocument<LvrIndexDocument>> = new Map<string | number, BucketDocument<LvrIndexDocument>>();
 
-        for (const [id, document] of bucket.documents) {
-            if (mainDocument == null) {
-                mainDocument = document;
+        for (let [id, entry] of bucket.documents) {
+            if (mainEntry == null) {
+                mainEntry = entry;
             }
             else {
-                documents.set(id, document);
+                duplicates.set(id, entry);
             }
         }
 
-        return { mainDocument, documents };
+        return { entry: mainEntry, duplicates };
     }
 
     private deduplicate(document: LvrIndexDocument, duplicate: LvrIndexDocument): LvrIndexDocument {

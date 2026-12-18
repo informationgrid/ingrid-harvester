@@ -21,69 +21,128 @@
  * ==================================================
  */
 
+import turfBbox from '@turf/bbox';
 import log4js from 'log4js';
-import { CkanMapper } from '../../../importer/ckan/ckan.mapper.js';
-import type { DateRange } from '../../../model/dateRange.js';
-import type { Distribution } from '../../../model/distribution.js';
-import type { IngridOpendataIndexDocument } from '../model/opendataindex.document.js';
+import { CkanMapper } from "../../../importer/ckan/ckan.mapper.js";
+import type { IndexContact, IndexSpatial } from "../../../model/index.document.js";
+import type { IngridOpendataDistribution } from "../model/opendataindex.document.js";
+import type { IngridOpendataDeprecatedIndexDocument } from "../model/opendataindex.document.deprecated.js";
+import { ingridMapper, type DocumentKind } from './ingrid.mapper.js';
 import { CodelistRepository } from '../utils/codelist.repository.js';
-import { ingridMapper } from './ingrid.mapper.js';
 
 const log = log4js.getLogger(import.meta.filename);
 
 export class ingridCkanMapper extends ingridMapper<CkanMapper> {
 
-    async createIndexDocument(): Promise<IngridOpendataIndexDocument> {
-        let result: IngridOpendataIndexDocument = {
-            ...this.getIngridMetadata(this.baseMapper.settings),
-            metadata: this.getMetaMetadata(),
+    protected getDefaultDocumentKind(): DocumentKind {
+        return 'opendata';
+    }
+
+    protected override getDocumentBuilders() {
+        return {
+            ...super.getDocumentBuilders(),
+            'opendata-deprecated': () => this.buildOpendataDeprecatedDocument(),
+        };
+    }
+
+    // the pre-migration ("opendata") document shape - see IngridOpendataDeprecatedIndexDocument for
+    // context. Mirrors main's (still-unmigrated) createIndexDocument() as closely as possible, reusing
+    // what's still alive/unchanged (getKeywords) and reintroducing only what genuinely changed for the
+    // new shape (contacts: numeric IGC role codes instead of role names; distributions/spatial: old
+    // field layout instead of the new one).
+    private async buildOpendataDeprecatedDocument(): Promise<IngridOpendataDeprecatedIndexDocument> {
+        const settings = this.baseMapper.settings;
+        let result: IngridOpendataDeprecatedIndexDocument = {
+            ...this.getCustomEntries(),
+            iPlugId: settings.iPlugId,
+            partner: settings.partner?.split(',').map(p => p.trim()),
+            provider: settings.provider?.split(',').map(p => p.trim()),
+            organisation: this.transformToIgcDomainId(settings.provider, "111"),
+            datatype: settings.datatype?.split(',').map(p => p.trim()) ?? ["default"],
+            dataSourceName: settings.dataSourceName,
+            boost: settings.boost,
+            isfolder: "false",
+            metadata: {
+                created: null,
+                modified: this.getModifiedDate(),
+            },
             id: this.getGeneratedId(),
             uuid: this.getGeneratedId(),
             modified: this.getModifiedDate(),
             collection: {
-                name: this.baseMapper.settings.dataSourceName,
+                name: settings.dataSourceName,
             },
             extras: {
                 metadata: {
                     harvested: this.baseMapper.getHarvestingDate(),
-                    harvesting_errors: null, // get errors after all operations been done
+                    harvesting_errors: null,
                     issued: null,
-                    is_valid: null, // check validity before persisting to ES
+                    is_valid: null,
                     modified: null,
                     source: this.baseMapper.getMetadataSource(),
                     merged_from: []
                 }
             },
-            sort_hash: this.getSortHash(),
+            sort_hash: this.getSortUuid(),
             content: null, // assigned after
-            rdf: null, // assigned after,
+            rdf: null, // assigned after
             t01_object: {
                 obj_id: this.getGeneratedId()
             },
             title: this.getTitle(),
             description: this.baseMapper.getDescription(),
             dcat: {
-                landingPage: null,//this.getLandingPage()
+                landingPage: null,
             },
-            contacts: this.getContacts(),
-            keywords: this.getKeywords(),
-            legal_basis: null,//this.getLegalBasis(),
-            distributions: await this.getDistributions(),
-            political_geocoding_level_uri: null,//this.getPoliticalGeocodingLevelURI(),
-            spatial: this.getSpatial(),
-            // temporal: this.getTemporal(),
+            contacts: this.getContactsDeprecated(),
+            keywords: this.getKeywords().map(keyword => ({ id: null, ...keyword })),
+            legal_basis: null,
+            // getDistributions() was retyped for the new shape (IngridOpendataDistribution) - bypass
+            // it and go straight to the base importer mapper, matching the old field layout.
+            distributions: await this.baseMapper.getDistributions(),
+            political_geocoding_level_uri: null,
+            spatial: this.getOldSpatial(),
             temporal: {
                 "accrual_periodicity": "",
                 "accrual_periodicity_key": ""
-            }
+            },
         };
         result.content = this.getContent(result);
         // add "rdf" at the end, so it does not get included in the "content" array
         result.rdf = await this.baseMapper.getDcatapde();
-
-        this.executeCustomCode(result);
-
         return result;
+    }
+
+    private getContactsDeprecated(): any[] {
+        const withRole = (role: string) => (contact: any) => ({ role: this.getRoleId(role), ...contact });
+        return [
+            ...this.baseMapper.getPublisher().map(withRole("publisher")),
+            ...this.baseMapper.getCreatorDeprecated().map(withRole("creator")),
+            ...this.baseMapper.getMaintainer().map(withRole("maintainer")),
+            ...this.baseMapper.getOriginator().map(withRole("originator")),
+        ];
+    }
+
+    private getRoleId(role: string) {
+        switch (role) {
+            case "publisher": return 10;
+            case "creator": return 11;
+            case "maintainer": return 2;
+            case "originator": return 6;
+        }
+        return role;
+    }
+
+    private getOldSpatial(): any {
+        return { geometries: [this.baseMapper.getSpatial()] };
+    }
+
+    getDescription(): string {
+        return this.baseMapper.getDescription();
+    }
+
+    async getRdf(): Promise<string> {
+        return this.baseMapper.getDcatapde();
     }
 
     getKeywords() {
@@ -119,7 +178,6 @@ export class ingridCkanMapper extends ingridMapper<CkanMapper> {
         if (!result.some(keyword => keyword.term.toLowerCase() === 'opendata')) {
             result.push({
                 term: 'opendata',
-                id: null,
                 source: 'FREE'
             });
         }
@@ -127,34 +185,42 @@ export class ingridCkanMapper extends ingridMapper<CkanMapper> {
         return result;
     }
 
-    getContacts() {
+    async getContacts(): Promise<IndexContact[]> {
+        const toContact = (role: string) => (agent: { name: string, homepage?: string, mbox?: string }): IndexContact => {
+            const communications: IndexContact['communications'] = [];
+            if (agent.mbox) communications.push({ type: 'email', value: agent.mbox });
+            if (agent.homepage) communications.push({ type: 'website', value: agent.homepage });
+            return {
+                role,
+                name: agent.name,
+                communications: communications.length ? communications : undefined,
+            };
+        };
         return [
-            ...this.baseMapper.getPublisher().map(contact => {return {role: this.getRoleId("publisher"), ...contact}}),
-            ...this.baseMapper.getCreator().map(contact => {return {role: this.getRoleId("creator"), ...contact}}),
-            ...this.baseMapper.getMaintainer().map(contact => {return {role: this.getRoleId("maintainer"), ...contact}}),
-            ...this.baseMapper.getOriginator().map(contact => {return {role: this.getRoleId("originator"), ...contact}}),
+            ...this.baseMapper.getPublisher().map(toContact('publisher')),
+            ...this.baseMapper.getCreator().map(toContact('creator')),
+            ...this.baseMapper.getMaintainer().map(toContact('maintainer')),
+            ...this.baseMapper.getOriginator().map(toContact('originator')),
         ];
     }
 
-    getRoleId(role: string){
-        switch (role) {
-            case "publisher": return 10;
-            case "creator": return 11;
-            case "maintainer": return  2;
-            case "originator": return 6;
+    getSpatials(): IndexSpatial[] {
+        const geometry = this.baseMapper.getSpatial();
+        if (!geometry) {
+            return undefined;
         }
-        return role;
+        return [{ geometry, bbox: turfBbox(geometry) }];
     }
 
-    getSpatial(): any {
-        return {geometries: [this.baseMapper.getSpatial()]};
-    }
-
-    getTemporal(): DateRange[] {
-        return this.baseMapper.getTemporal();
-    }
-
-    async getDistributions(): Promise<Distribution[]> {
-        return await this.baseMapper.getDistributions();
+    async getDistributions(): Promise<IngridOpendataDistribution[]> {
+        const distributions = await this.baseMapper.getDistributions();
+        return distributions?.map(d => ({
+            format: d.format?.[0],
+            access_url: d.accessURL ?? d.access_url,
+            modified: d.modified?.toISOString(),
+            title: d.title,
+            description: d.description,
+            license: this.getDistributionLicense(d.license),
+        }));
     }
 }

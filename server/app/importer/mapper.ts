@@ -22,10 +22,19 @@
  */
 
 import type { Logger } from 'log4js';
-import type { HarvestingMetadata, MetadataSource } from '../model/index.document.js';
+import type { IndexDocumentMetadata } from '../model/index.document.js';
 import type { Summary } from '../model/summary.js';
 import { fromWkt } from '../utils/geojson.utils.js';
 import type { ImporterSettings } from './importer.settings.js';
+
+// legacy metadata shape still consumed by the diplanung and lvr profiles
+export type MetadataSource = {
+    source_base: string,
+    source_type: string,
+    raw_data_source?: string,
+    portal_link?: string,
+    attribution?: string
+};
 
 /**
  * Base class for all mappers.
@@ -59,23 +68,9 @@ export abstract class Mapper<S extends ImporterSettings> {
     }
 
 
-    /**
-     * Metadata for the managed harvested record
-     */
-    // public abstract getHarvestingMetadata(): HarvestingMetadata;
-    public getHarvestingMetadata(): HarvestingMetadata {
-        return {
-            deleted: this.getDeleted(),
-            harvested: this.getHarvestingDate(),
-            harvesting_errors: this.errors,
-            issued: this.getIssued(),
-            is_changed: this.changed,
-            is_valid: this.valid,
-            merged_from: [],
-            modified: this.getModified(),
-            quality_notes: this.harvestingNotes,
-            source: this.getMetadataSource(),
-        };
+    // only meaningful for CSW records; used to distinguish datasets from services
+    getHierarchyLevel(): string {
+        return undefined;
     }
 
     // TODO make abstract, implement in mappers
@@ -88,11 +83,35 @@ export abstract class Mapper<S extends ImporterSettings> {
         return null;
     }
 
-    getDeleted(): Date {
-        return null;
+    /**
+     * Base fields for IndexDocumentMetadata, shared across all formats.
+     * `data_type` is deliberately left out, since it is profile-specific.
+     */
+    getBaseMetadata(): Omit<IndexDocumentMetadata, 'data_type'> {
+        return {
+            created: null,
+            modified: this.getModifiedDate()?.toISOString() ?? null,
+            issued: this.getIssued()?.toISOString() ?? null,
+            partner: this.settings.partner?.split(',').map(p => p.trim())[0],
+            provider: this.settings.provider?.split(',').map(p => p.trim())[0],
+            datasource: this.settings.dataSourceName
+                ? { id: this.settings.dataSourceName, name: this.settings.dataSourceName }
+                : undefined,
+        };
     }
 
-    abstract getMetadataSource(): MetadataSource;
+    // TODO make abstract, implement in mappers - the date the described record was last modified
+    getModifiedDate(): Date {
+        return undefined;
+    }
+
+    abstract getMetadataSourceType(): string;
+
+    // legacy metadata shape still consumed by the diplanung and lvr profiles;
+    // not abstract so unrelated mappers aren't forced to implement it
+    getMetadataSource(): MetadataSource {
+        return undefined;
+    }
 
     abstract getHarvestedData(): string;
 

@@ -48,11 +48,12 @@ export class PostgresQueries {
     readonly nonFetchedRatio = this.readFile('nonFetchedRatio');
     readonly deleteNonFetchedRecords = this.readFile('deleteNonFetchedRecords');
     readonly rollbackSourceImport = this.readFile('rollbackSourceImport');
-    readonly getStoredData = this.readFile('getStoredData');
     readonly getDatasetsBySource = this.readFile('getDatasetsBySource');
     readonly getIdentifiersByCatalog = this.readFile('getIdentifiersByCatalog');
+    readonly getDocumentIdsBySourceAndCatalog = this.readFile('getDocumentIdsBySourceAndCatalog');
     readonly getServices = this.readFile('getServices');
     readonly getBuckets = this.readFile('getBuckets');
+    readonly getDatasetIdentifiers = this.readFile('getDatasetIdentifiers');
 
     getModifiedBuckets(modifier: string): string {
         return this.readFile('getBuckets', modifier);

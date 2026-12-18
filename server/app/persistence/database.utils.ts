@@ -79,8 +79,6 @@ export abstract class DatabaseUtils {
 
     abstract streamBuckets<T extends CatalogColumnType>(source: string, datasetColumn: string, observer: Observer<ImportLogMessage>, summary: Summary, query?: string): AsyncGenerator<Bucket<T>>;
 
-    abstract getStoredData(ids: string[]): Promise<any[]>;
-
     abstract getDatasetIdentifiers(source: string): Promise<string[]>;
 
     /**
@@ -93,6 +91,12 @@ export abstract class DatabaseUtils {
     // abstract getDcatapdeDatasetsBySource(source: string): Promise<Pick<RecordEntity, 'id' | 'identifier' | 'dataset_dcatapde'>[]>;
 
     abstract getIdentifiersByCatalog(catalog_id: number): Promise<string[]>
+
+    /**
+     * Retrieve the document ids (`dataset.id`, deprecated shape: `dataset.uuid`) of all records of a source
+     * that were harvested for the given catalog - including services.
+     */
+    abstract getDocumentIdsBySourceAndCatalog(source: string, catalog_id: number): Promise<string[]>;
 
     abstract getServices(source: string): Promise<RecordEntity[]>;
 

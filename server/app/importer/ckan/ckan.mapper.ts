@@ -31,10 +31,10 @@ import { marked } from 'marked';
 import { throwError } from 'rxjs';
 import mapping from "../../../mappings.json" with { type: "json" };
 import type { ToElasticMapper } from '../to.elastic.mapper.js';
-import type { Organization, Person } from '../../model/agent.js';
+import type { Agent } from '../../model/agent.js';
 import type { DateRange } from '../../model/dateRange.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import dayjs from '../../utils/dayjs.js';
 import { DcatLicensesUtils } from '../../utils/dcat.licenses.utils.js';
 import { DcatPeriodicityUtils } from '../../utils/dcat.periodicity.utils.js';
@@ -42,7 +42,7 @@ import type { CkanParameters, CkanParametersListWithResources, RequestOptions, R
 import { RequestDelegate } from '../../utils/http-request.utils.js';
 import { UrlUtils } from '../../utils/url.utils.js';
 import { DCAT_CATEGORY_URL } from '../dcatap/dcatap.utils.js';
-import { Mapper } from '../mapper.js';
+import { Mapper, type MetadataSource } from '../mapper.js';
 import { namespaces } from "../namespaces.js";
 import type { ToDcatapdeMapper } from "../to.dcatapde.mapper.js";
 import type { CkanSettings } from './ckan.settings.js';
@@ -93,10 +93,10 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
     }
 
@@ -185,12 +185,14 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
         return this.source.id;
     }
 
+    getMetadataSourceType(): string {
+        return 'ckan';
+    }
+
+    // legacy metadata shape still consumed by non-migrated profiles and the deprecated document kinds
     getMetadataSource(): MetadataSource {
-        // Metadata
-        // The harvest source
         let rawSource = this.settings.sourceURL + '/api/3/action/package_show?id=' + this.source.name;
         let portalSource = this.settings.sourceURL + '/dataset/' + this.source.name;
-
         return {
             source_base: this.settings.sourceURL,
             raw_data_source: rawSource,
@@ -204,8 +206,8 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
         return this.handleDate(this.source.metadata_modified);
     }
 
-    getPublisher(): Organization[] {
-        let publisher: Organization;
+    getPublisher(): Agent[] {
+        let publisher: Agent;
         if (this.source.organization && this.source.organization.title) {
             let homepage = this.source.organization.description;
             let match = homepage.match(/]\(([^)]+)/); // Square bracket followed by text in parentheses
@@ -218,8 +220,8 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
         return publisher ? [publisher] : [];
     }
 
-    public getMaintainer(): Person[] {
-        let maintainer: Person;
+    public getMaintainer(): Agent[] {
+        let maintainer: Agent;
         if (this.source.maintainer) {
             maintainer = {
                 name: this.settings.providerPrefix + this.source.maintainer.trim(),
@@ -230,8 +232,8 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
         return maintainer ? [maintainer] : [];
     }
 
-    public getAuthor(): Person[] {
-        let author: Person;
+    public getAuthor(): Agent[] {
+        let author: Agent;
         if (this.source.author) {
             author = {
                 name: this.settings.providerPrefix + this.source.author.trim(),
@@ -452,7 +454,18 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
         return dates;
     }
 
-    getCreator(): Person[] {
+    getCreator(): Agent[] {
+        let creator: Agent;
+        if (this.source.author) {
+            creator = {
+                name: this.source.author,
+                mbox: this.source.author_email
+            };
+        }
+        return creator ? [creator] : [];
+    }
+
+    getCreatorDeprecated(): Agent[] {
         return [{
             name: this.source.author,
             mbox: this.source.author_email
@@ -512,7 +525,7 @@ export class CkanMapper extends Mapper<CkanSettings> implements ToElasticMapper<
         return [];
     }
 
-    getOriginator(): Person[] {
+    getOriginator(): Agent[] {
         return [];
     }
 

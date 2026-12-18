@@ -29,16 +29,17 @@ import dcatapdeOpendataHroSettings from '../data/dcatapde/opendata-hro/config.js
 import { runImporterIntegrationTest, setupIntegrationTestLifecycle } from '../utils/integration-test-runner.js';
 import { getTestDatabaseConfig } from '../utils/postgres-container.js';
 import { expectXmlEqual } from '../utils/test-utils.js';
+import { withDeprecatedMapping } from './deprecated.util.js';
 import type { DcatapdeSettings } from '../../app/importer/dcatapde/dcatapde.settings.js';
 
-describe('DCAT-AP.de Integration Tests', function () {
+describe('Deprecated DCAT-AP.de Integration Tests', function () {
     this.timeout(60000);
 
     const profile = 'ingrid';
     setupIntegrationTestLifecycle(profile);
 
     it('opendata-hro', async () => {
-        await runImporterIntegrationTest({
+        await runImporterIntegrationTest(withDeprecatedMapping({
             profile,
             expectedDocsDir: 'elasticsearch',
             mocks: [{
@@ -46,8 +47,9 @@ describe('DCAT-AP.de Integration Tests', function () {
                 fixture: 'input/catalog.rdf'
             }],
             settings: dcatapdeOpendataHroSettings as DcatapdeSettings,
-            baseFixture: 'test/data/dcatapde/opendata-hro'
-        });
+            baseFixture: 'test/data/dcatapde/opendata-hro',
+            expectedDocsBaseFixture: 'test/data-deprecated/dcatapde/opendata-hro'
+        }));
 
         // stored record: original_document is the dereferenced dcat:Dataset, dataset_csw the ISO 19139 document; no DCAT-AP.de document
         const client = new pg.Client(getTestDatabaseConfig());

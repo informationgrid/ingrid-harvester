@@ -29,8 +29,19 @@ import type { Distribution } from "./distribution.js"
  */
 export interface Bucket<T> {
     anchor_id: string | number,
-    documents: Map<string | number, T>,
+    documents: Map<string | number, BucketDocument<T>>,
     operatingServices: Map<string | number, Distribution>
+}
+
+/**
+ * A document within a bucket, carrying the per-record metadata (DB columns)
+ * alongside the document instead of inside it.
+ */
+export interface BucketDocument<T> {
+    document: T,
+    issued?: Date,
+    modified?: Date,
+    deleted?: Date,
 }
 
 /**

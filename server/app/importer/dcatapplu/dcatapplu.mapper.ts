@@ -35,11 +35,12 @@ import type { DateRange } from '../../model/dateRange.js';
 import type { Catalog, ProcessStep } from '../../model/dcatApPlu.model.js';
 import { PluDocType, PluPlanState, PluPlanType, PluProcedureState, PluProcedureType, PluProcessStepType } from '../../model/dcatApPlu.model.js';
 import type { Distribution } from '../../model/distribution.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import * as MiscUtils from '../../utils/misc.utils.js';
 import type { XPathElementSelect } from '../../utils/xpath.utils.js';
 import { Mapper } from '../mapper.js';
+import type { MetadataSource } from '../mapper.js';
 import type { DcatappluSettings } from './dcatapplu.settings.js';
 
 export class DcatappluMapper extends Mapper<DcatappluSettings> implements ToElasticMapper<IndexDocument> {
@@ -102,10 +103,10 @@ export class DcatappluMapper extends Mapper<DcatappluSettings> implements ToElas
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
     }
 
@@ -371,6 +372,10 @@ export class DcatappluMapper extends Mapper<DcatappluSettings> implements ToElas
     getProcedureImportDate(): Date {
         let procedureImportDate = DcatappluMapper.select('./plu:procedureImportDate', this.record, true);
         return procedureImportDate ? MiscUtils.normalizeDateTime(procedureImportDate.textContent) : undefined;
+    }
+
+    getMetadataSourceType(): string {
+        return 'dcatapplu';
     }
 
     getMetadataSource(): MetadataSource {

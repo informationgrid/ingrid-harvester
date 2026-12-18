@@ -210,12 +210,12 @@ export class PiveauCatalog extends Catalog<PiveauDataset, PiveauCatalogSettings,
         let mainDocument: PiveauDataset;
         const documents: Map<string | number, PiveauDataset> = new Map<string | number, PiveauDataset>();
 
-        for (const [id, document] of bucket.documents) {
+        for (const [id, entry] of bucket.documents) {
             if (mainDocument == null) {
-                mainDocument = document;
+                mainDocument = entry.document;
             }
             else {
-                documents.set(id, document);
+                documents.set(id, entry.document);
             }
         }
 

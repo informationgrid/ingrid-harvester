@@ -23,9 +23,10 @@
 
 import log4js from 'log4js';
 import type { ToElasticMapper } from '../../importer/to.elastic.mapper.js';
-import type { IndexDocument, MetadataSource } from '../../model/index.document.js';
+import type { IndexDocument, IndexDocumentMetadata } from '../../model/index.document.js';
 import type { Summary } from '../../model/summary.js';
 import { Mapper } from '../mapper.js';
+import type { MetadataSource } from '../mapper.js';
 import type { JsonSettings } from './json.settings.js';
 
 export class JsonMapper extends Mapper<JsonSettings> implements ToElasticMapper<IndexDocument> {
@@ -48,11 +49,20 @@ export class JsonMapper extends Mapper<JsonSettings> implements ToElasticMapper<
 
     async createIndexDocument(): Promise<IndexDocument> {
         return {
-            uuid: this.getGeneratedId(),
-            extras: {
-                metadata: this.getHarvestingMetadata(),
-            }
+            id: this.getGeneratedId(),
+            $schema: undefined, // set by the target catalog from the selected JSON schema's $id
+            metadata: { ...this.getBaseMetadata(), data_type: this.settings.type } as IndexDocumentMetadata,
+            title: this.getTitle(),
         };
+    }
+
+    // TODO: no generic "title" concept for free-form JSON records
+    getTitle(): string {
+        return undefined;
+    }
+
+    getMetadataSourceType(): string {
+        return 'json';
     }
 
     getMetadataSource(): MetadataSource {

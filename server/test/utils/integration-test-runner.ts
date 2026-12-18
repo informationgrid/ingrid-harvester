@@ -42,7 +42,7 @@ import type { RequestOptions } from '../../app/utils/http-request.utils.js';
 import { RequestDelegate } from '../../app/utils/http-request.utils.js';
 import { setupElasticMock } from '../mocks/elastic.mock.js';
 import { dropTables, getTestDatabaseConfig, resetDatabase, startPostgresContainer } from './postgres-container.js';
-import { compareEsDocuments } from './test-utils.js';
+import { compareEsDocuments, type EsCompareOptions } from './test-utils.js';
 
 chai.use(chaiExclude);
 chai.use(deepEqualInAnyOrder);
@@ -75,9 +75,15 @@ export interface ImporterIntegrationTestCase<T extends ImporterSettings> {
     baseFixture: string,
     mocks: HttpMockRule[];
     expectedDocsDir: string;
+    /** Root for expectedDocsDir (default: baseFixture) */
+    expectedDocsBaseFixture?: string;
     expectedDocCount?: number;
     profile: string;
     catalogId?: number; // default: 1
+    /** Stubbed as the catalog's settings.mappingFile; defaults to 'index-mapping' (new index format) */
+    mappingFile?: string;
+    /** Comparison rules for the expected documents, overriding compareEsDocuments()'s defaults */
+    compareOptions?: EsCompareOptions;
 }
 
 /**
@@ -258,7 +264,7 @@ export async function runImporter<T extends ImporterSettings>(importer: Importer
  */
 export function assertElasticsearchDocuments(
     elasticMock: any,
-    options: { baseFixture: string, expectedDocsDir: string, expectedDocCount?: number }
+    options: { baseFixture: string, expectedDocsDir: string, expectedDocCount?: number, compareOptions?: EsCompareOptions }
 ): any[] {
     expect(elasticMock.addOperationChunksToBulk.called, 'ElasticsearchUtils.addOperationChunksToBulk should be called').to.be.true;
     const allOperations = elasticMock.addOperationChunksToBulk.args.flatMap((args: any[]) => args[0]);
@@ -273,12 +279,13 @@ export function assertElasticsearchDocuments(
         const dirPath = resolveFixturePath(options.baseFixture, options.expectedDocsDir);
 
         for (const actual of documents) {
-            const expectedFilePath = path.join(dirPath, `${actual.uuid}.json`);
+            const docId = actual.uuid ?? actual.id;
+            const expectedFilePath = path.join(dirPath, `${docId}.json`);
             if (!fs.existsSync(expectedFilePath)) {
-                throw new Error(`Expected Elasticsearch fixture file not found for document UUID ${actual.uuid}: ${expectedFilePath}`);
+                throw new Error(`Expected Elasticsearch fixture file not found for document ID ${docId}: ${expectedFilePath}`);
             }
             const expected = JSON.parse(fs.readFileSync(expectedFilePath, 'utf8'));
-            compareEsDocuments(actual, expected);
+            compareEsDocuments(actual, expected, options.compareOptions);
         }
     }
 
@@ -337,7 +344,8 @@ export async function runImporterIntegrationTest<T extends ImporterSettings>(
             type: 'elasticsearch',
             url: 'http://localhost:9200',
             settings: {
-                index: 'harvester'
+                index: 'harvester',
+                mappingFile: testCase.mappingFile ?? 'index-mapping'
             }
         } as ElasticsearchCatalogSettings);
 
@@ -350,9 +358,10 @@ export async function runImporterIntegrationTest<T extends ImporterSettings>(
         await runImporter(importer);
 
         assertElasticsearchDocuments(elasticMock, {
-            baseFixture: testCase.baseFixture,
+            baseFixture: testCase.expectedDocsBaseFixture ?? testCase.baseFixture,
             expectedDocsDir: testCase.expectedDocsDir,
-            expectedDocCount: testCase.expectedDocCount
+            expectedDocCount: testCase.expectedDocCount,
+            compareOptions: testCase.compareOptions
         });
     }
     finally {

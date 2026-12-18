@@ -21,7 +21,7 @@
  * ==================================================
  */
 
-import type { CatalogSettings } from '@shared/catalog.js';
+import type { CatalogSettings, IndexMappingOption } from '@shared/catalog.js';
 import log4js from 'log4js';
 import { createRequire } from 'module';
 import type { Catalog, CatalogColumnType, CatalogFactory, CatalogOperation } from '../catalog/catalog.factory.js';
@@ -49,12 +49,14 @@ import { ElasticsearchFactory } from '../persistence/elastic.factory.js';
 import type { ElasticQueries } from '../persistence/elastic.queries.js';
 import type { IndexSettings } from '../persistence/elastic.setting.js';
 import type { ElasticsearchUtils } from '../persistence/elastic.utils.js';
+import { validateDocument } from '../persistence/elastic.validation.js';
 import { PostgresQueries } from '../persistence/postgres.queries.js';
 import { ConfigService } from '../services/config/ConfigService.js';
+import { mergeMappings } from '../utils/mapping.utils.js';
 
 const log = log4js.getLogger(import.meta.filename);
 
-export abstract class ProfileFactory<T extends ImporterSettings> implements ImporterFactory<T>, 
+export abstract class ProfileFactory<T extends ImporterSettings, TDoc extends CatalogColumnType = IndexDocument> implements ImporterFactory<T>,
 // MapperFactory<T>,
 CatalogFactory {
 
@@ -103,14 +105,63 @@ CatalogFactory {
         return value;
     };
 
+    getAvailableIndexMappings(): IndexMappingOption[] {
+        return [{ label: 'Default', value: 'default-mapping', schemaName: this.getProfileName() }];
+    }
+
+    // a mapping file with `composed_of` is a manifest: its fragments (paths relative to the profile's
+    // persistence folder) are merged into one mapping, see mergeMappings(); any other file is the mapping
     getIndexMappings(mappingName?: string): any {
         const require = createRequire(import.meta.url);
-        return require(`./${this.getProfileName()}/persistence/${mappingName ?? 'default-mapping'}.json`);
+        const persistencePath = `./${this.getProfileName()}/persistence`;
+        const mapping = require(`${persistencePath}/${mappingName ?? 'default-mapping'}.json`);
+        if (!mapping.composed_of) {
+            return mapping;
+        }
+        return mergeMappings(...mapping.composed_of.map((fragment: string) => require(`${persistencePath}/${fragment}.json`)));
     }
 
     getIndexSettings(settingsName?: string): IndexSettings {
         const require = createRequire(import.meta.url);
         return require(`./${this.getProfileName()}/persistence/${settingsName ?? 'default-settings'}.json`);
+    }
+
+    getIndexSchema(mappingName?: string): object | null {
+        let schemaName = this.getProfileName();
+        if (mappingName) {
+            const option = this.getAvailableIndexMappings().find(o => o.value === mappingName);
+            if (option?.schemaName) {
+                schemaName = option.schemaName;
+            }
+        }
+        return this.getIndexSchemaByName(schemaName);
+    }
+
+    getIndexSchemaByName(schemaName: string): object | null {
+        const require = createRequire(import.meta.url);
+        try {
+            return require(`../persistence/schemas/index-${schemaName}.json`);
+        }
+        catch {
+            return null;
+        }
+    }
+
+    // validates `document` against the JSON schema named `schemaName` (see getIndexSchemaByName()),
+    // stamping $schema from the resolved schema's own $id first. A no-op when schemaName is undefined
+    // (this profile's DocumentFactory declares no schema) or when no schema file exists for that name
+    // yet (e.g. diplanung/lvr, which don't have one today) - same tolerance getIndexSchemaByName()
+    // already has. Throws on validation failure; every importer's existing catch block around
+    // createIndexDocument() already logs and accumulates that as a `type: 'app'` Summary error.
+    validateIndexDocument(document: any, schemaName: string | undefined): void {
+        if (!schemaName) return;
+        const schema = this.getIndexSchemaByName(schemaName);
+        if (!schema) return;
+        document.$schema = (schema as any).$id;
+        const errors = validateDocument(document, schema);
+        if (errors.length) {
+            throw new Error(`Schema validation failed for schema "${schemaName}": ${errors.join('; ')}`);
+        }
     }
 
     getPostgresQueries(): PostgresQueries {
@@ -121,7 +172,7 @@ CatalogFactory {
 
     abstract getImporter(settings: T): Promise<Importer<T>>;
 
-    abstract getDocumentFactory(mapper: Mapper<ImporterSettings>): DocumentFactory<IndexDocument>;
+    abstract getDocumentFactory(mapper: Mapper<ImporterSettings>): DocumentFactory<TDoc>;
 
     abstract getCatalog(catalogId: number, summary: Summary): Promise<Catalog<CatalogColumnType, CatalogSettings, CatalogOperation>>;
 

@@ -21,13 +21,18 @@
  * ==================================================
  */
 
-import type { IndexDocument } from './index.document.js';
+import type { CatalogColumnType } from '../catalog/catalog.factory.js';
 
-export abstract class DocumentFactory<T extends IndexDocument> {
+export abstract class DocumentFactory<T extends CatalogColumnType> {
 
     abstract createCswIsoDocument(): string;
 
     abstract createDcatapdeDocument(): string;
 
     abstract createIndexDocument(): Promise<T>;
+
+    // name of the JSON schema (server/app/persistence/schemas/index-<name>.json) the document built
+    // by createIndexDocument() should validate against, or undefined if this profile has none yet.
+    // Passed to ProfileFactory.validateIndexDocument() - see server/app/profiles/profile.factory.ts.
+    abstract getSchemaName(): string | undefined;
 }

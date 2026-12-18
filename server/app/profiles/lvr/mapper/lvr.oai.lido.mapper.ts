@@ -24,11 +24,10 @@
 import type { License } from '@shared/license.model.js';
 import type { Link } from '../../../importer/oai/lido/lido.model.js';
 import { OaiMapper } from '../../../importer/oai/lido/oai.mapper.js';
-import type { GeometryInformation, Temporal } from '../../../model/index.document.js';
+import type { GeometryInformation } from '../../../model/index.document.js';
 import * as GeoJsonUtils from '../../../utils/geojson.utils.js';
-import type { Keyword } from '../../../model/ingrid.index.document.js';
 import { LvrMapper } from './lvr.mapper.js';
-import type { Media, Person, Relation, Source } from '../model/index.document.js';
+import type { Keyword, Media, Person, Relation, Source, Temporal } from '../model/index.document.js';
 import * as MiscUtils from '../../../utils/misc.utils.js';
 import { UrlUtils } from '../../../utils/url.utils.js';
 
@@ -209,7 +208,7 @@ export class LvrOaiLidoMapper extends LvrMapper<OaiMapper> {
      */
     async getSource(): Promise<Source> {
         let sourceId: string;
-        switch (this.baseMapper.getMetadataSource().source_base) {
+        switch (this.baseMapper.settings.sourceURL) {
             case 'https://oamh-lvr.digicult-verbund.de/cv/sprache_lvr_13tHztt9gZr':
                 sourceId = 'digiCULT (Sprache)';
                 break;

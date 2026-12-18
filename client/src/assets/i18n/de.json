@@ -130,10 +130,13 @@
       "title": "Titel",
       "user": "Benutzername",
       "password": "Passwort",
-      "apiKey": "API-Schlüssel"
+      "apiKey": "API-Schlüssel",
+      "catalogId": "Katalog-ID",
+      "batchSize": "Batch-Größe"
     },
     "formHint": {
-      "password": "Es wird nur eingestellt, wenn eingegeben."
+      "password": "Es wird nur eingestellt, wenn eingegeben.",
+      "mappingFile": "InGrid/OpenData: bisheriges Indexformat. Indexformat Preview: neues Indexformat."
     }
   },
   "config": {

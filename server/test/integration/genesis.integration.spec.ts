@@ -37,6 +37,7 @@ describe('GENESIS Integration Tests', function () {
         await runImporterIntegrationTest({
             profile,
             expectedDocsDir: 'elasticsearch',
+            expectedDocCount: 3,
             mocks: createGenesisMocks(baseFixture, '11111', '11911', '12511'),
             settings: genesisStSettings as GenesisSettings,
             baseFixture

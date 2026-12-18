@@ -23,7 +23,7 @@
 
 import type { Quad_Subject } from '@rdfjs/types';
 import * as xpath from 'xpath';
-import type { Person } from '../../model/agent.js';
+import type { Agent } from '../../model/agent.js';
 import type { Distribution } from '../../model/distribution.js';
 import type { XPathElementSelect } from '../../utils/xpath.utils.js';
 import { DcatapMapper } from '../dcatap/dcatap.mapper.js';
@@ -70,7 +70,7 @@ export class DcatapdeMapper extends DcatapMapper<DcatapdeSettings> {
         return legalBasis?.trim() ? legalBasis : undefined;
     }
 
-    getOriginator(): Person[] {
+    getOriginator(): Agent[] {
         return this.extractAgents(namespaces.DCATDE + 'originator');
     }
 

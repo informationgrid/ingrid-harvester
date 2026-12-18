@@ -81,10 +81,10 @@ export class DiplanungCswImporter extends CswImporter {
                     // TODO find an efficient postgres way to only send the update instead of the full document
                     // keywords: jsonb_set, json_agg, SQL/JSON Path Language, postgres14+
                     let mergedDocument: DiplanungIndexDocument = MiscUtils.merge(doc, updateDoc);
-                    mergedDocument.extras.metadata.modified = new Date();
+                    mergedDocument.modified = new Date();
                     let entity: RecordEntity = {
                         identifier: doc.identifier,
-                        source: doc.extras.metadata.source.source_base,
+                        source: this.settings.sourceURL,
                         collection_id: null, // TODO set default catalog for diplanung from ENV VAR
                         catalog_ids: this.settings.catalogIds,
                         dataset: mergedDocument,
@@ -117,7 +117,7 @@ export class DiplanungCswImporter extends CswImporter {
 
     /**
      * Add layer names to the given distributions that can be deduced to point to a WMS.
-     * 
+     *
      * @param distributions the distributions to potentially retrieve WMS layer names for
      * @returns all distributions, including the modified ones if any; null, if no distribution was modified
      */
@@ -186,7 +186,7 @@ export class DiplanungCswImporter extends CswImporter {
             //         }
             //     }
             //     else {
-            //         // 
+            //         //
             //         if (!this.tempUrlCache.has(baseUrl)) {
             //             this.tempUrlCache.set(baseUrl, []);
             //         }
@@ -241,20 +241,22 @@ function generateWmsDistribution(distribution: Distribution, planType: PluPlanTy
     const url: URL = new URL(distribution.accessURL);
     if (url.pathname.endsWith('_WFS_xplan_dls') &&
         url.searchParams.get('service') === 'WFS' &&
-        url.searchParams.get('request') === 'GetFeature' && 
+        url.searchParams.get('request') === 'GetFeature' &&
         url.searchParams.get('version') === '2.0.0' &&
         url.searchParams.get('resolvedepth') === '*' &&
         url.searchParams.get('StoredQuery_ID') === 'urn:ogc:def:query:OGC-WFS::PlanName'
     ) {
-        // generate WMS Url with PlanName form 
+        // generate WMS Url with PlanName form
         let stateAbbrev = url.pathname.substring(1, 3).toLowerCase();
         let planName = url.searchParams.get('planName');
         return generateXplanWmsDistributions(stateAbbrev, planName, planType);
-    } 
+    }
     return null;
 }
 
 function updateQuality(document: Partial<DiplanungIndexDocument>, qNote: string, isValid: boolean, isChanged: boolean) {
+    document.extras ??= {};
+    document.extras.metadata ??= {};
     // add quality notes if given
     if (qNote) {
         if (!document.extras.metadata.quality_notes) {

@@ -1,0 +1,7 @@
+{
+    "composed_of": [
+        "mappings/core",
+        "mappings/ingrid",
+        "mappings/opendata"
+    ]
+}

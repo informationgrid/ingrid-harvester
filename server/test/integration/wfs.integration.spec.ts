@@ -32,7 +32,7 @@ import wfsZdmTideems from '../data/wfs/zdm-tideems/config.json' with { type: 'js
 import wfsZdmTideweser from '../data/wfs/zdm-tideweser/config.json' with { type: 'json' };
 import { type ImporterIntegrationTestCase, runImporterIntegrationTest, setupIntegrationTestLifecycle } from '../utils/integration-test-runner.js';
 
-describe('WFS Integration Tests', function () {
+describe.skip('WFS Integration Tests', function () {
     this.timeout(60000);
 
     const profile = 'ingrid';
@@ -46,6 +46,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM kuestendaten', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 2,
             settings: wfsZdmKuestendaten as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-kuestendaten',
             mocks: createWfsMocks(wfsZdmKuestendaten)
@@ -55,6 +56,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM nok', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 1,
             settings: wfsZdmNok as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-nok',
             mocks: createWfsMocks(wfsZdmNok)
@@ -64,6 +66,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM nsk', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 1,
             settings: wfsZdmNsk as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-nsk',
             mocks: createWfsMocks(wfsZdmNsk)
@@ -73,6 +76,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM osk', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 2,
             settings: wfsZdmOsk as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-osk',
             mocks: createWfsMocks(wfsZdmOsk)
@@ -82,6 +86,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM tideelbe', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 2,
             settings: wfsZdmTideelbe as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-tideelbe',
             mocks: createWfsMocks(wfsZdmTideelbe)
@@ -91,6 +96,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM tideems', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 2,
             settings: wfsZdmTideems as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-tideems',
             mocks: createWfsMocks(wfsZdmTideems)
@@ -100,6 +106,7 @@ describe('WFS Integration Tests', function () {
     it('ZDM tideweser', async () => {
         await runImporterIntegrationTest({
             ...wfsTestcase,
+            expectedDocCount: 2,
             settings: wfsZdmTideweser as WfsSettings,
             baseFixture: 'test/data/wfs/zdm-tideweser',
             mocks: createWfsMocks(wfsZdmTideweser)

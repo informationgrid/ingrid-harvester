@@ -27,7 +27,7 @@ import pg from 'pg';
 import Cursor from 'pg-cursor';
 import type { Observer } from 'rxjs';
 import type { CatalogColumnType } from '../catalog/catalog.factory.js';
-import type { Bucket } from '../model/bucket.js';
+import type { Bucket, BucketDocument } from '../model/bucket.js';
 import type { Distribution } from '../model/distribution.js';
 import type { CouplingEntity, Entity, RecordEntity } from '../model/entity.js';
 import type { ImportLogMessage } from '../model/import.result.js';
@@ -72,29 +72,14 @@ export class PostgresUtils extends DatabaseUtils {
         await this.beginTransaction();
         await this.transactionClient.query(this.queries.createCollectionTable);
         await this.transactionClient.query(this.queries.createRecordTable);
+        // migration for existing installations that still carry the now-retired harvest_metadata column
+        await this.transactionClient.query('ALTER TABLE public.record DROP COLUMN IF EXISTS harvest_metadata');
         await this.transactionClient.query(this.queries.createCouplingTable);
         await this.commitTransaction();
     }
 
-    async getStoredData(ids: string[]): Promise<any[]> {
-        let result: pg.QueryResult<any> = await PostgresUtils.pool.query(this.queries.getStoredData, [ids]);
-        let dates = [];
-        for (let row of result.rows) {
-            dates.push({
-                id: row.extras.generated_id,
-                issued: row.extras.metadata.issued,
-                modified: row.extras.metadata.modified,
-                dataset_modified: row.modified
-            });
-        }
-        return dates;
-    }
-
     async getDatasetIdentifiers(source: string): Promise<string[]> {
-        // TODO
-        // let result: pg.QueryResult<any> = await PostgresUtils.pool.query(this.queries.getIdentifiers, [source]);
-        // let result: pg.QueryResult<any> = await this.transactionClient.query("SELECT * from public.record WHERE source = $1", [source]);
-        let result: pg.QueryResult<any> = await PostgresUtils.pool.query("SELECT identifier from public.record WHERE source = $1 and dataset->'extras'->>'hierarchy_level'!='service'", [source]);
+        let result: pg.QueryResult<any> = await PostgresUtils.pool.query(this.queries.getDatasetIdentifiers, [source]);
         if (result.rowCount == 0) {
             return [];
         }
@@ -113,14 +98,6 @@ export class PostgresUtils extends DatabaseUtils {
         return result.rows;
     }
 
-    // async getDatasetsWithOriginalDocument(source: string): Promise<Pick<RecordEntity, 'id' | 'identifier' | 'original_document'>[]> {
-    //     let result: pg.QueryResult<any> = await PostgresUtils.pool.query(this.queries.getDatasetsBySourceWithOriginal, [source]);
-    //     if (result.rowCount == 0) {
-    //         return [];
-    //     }
-    //     return result.rows;
-    // }
-
     // async getDcatapdeDatasetsBySource(source: string): Promise<Pick<RecordEntity, 'id' | 'identifier' | 'dataset_dcatapde'>[]> {
     //     let result: pg.QueryResult<any> = await PostgresUtils.pool.query(this.queries.getDcatapdeDatasetsBySource, [source]);
     //     if (result.rowCount == 0) {
@@ -135,6 +112,11 @@ export class PostgresUtils extends DatabaseUtils {
             return [];
         }
         return result.rows.map(row => row.identifier);
+    }
+
+    async getDocumentIdsBySourceAndCatalog(source: string, catalog_id: number): Promise<string[]> {
+        let result: pg.QueryResult<any> = await PostgresUtils.pool.query(this.queries.getDocumentIdsBySourceAndCatalog, [source, catalog_id]);
+        return result.rows.map(row => row.id);
     }
 
     async getServices(source: string): Promise<RecordEntity[]> {
@@ -212,12 +194,16 @@ export class PostgresUtils extends DatabaseUtils {
                     }
                     currentBucket = {
                         anchor_id: row.anchor_id,
-                        documents: new Map<string | number, T>(),
+                        documents: new Map<string | number, BucketDocument<T>>(),
                         operatingServices: new Map<string | number, Distribution>()
                     };
                 }
                 if (datasetColumn != 'dataset') {
-                    currentBucket.documents.set(row.id, { uuid: row.identifier, dataset: row.dataset } as any);
+                    currentBucket.documents.set(row.id, {
+                        document: { uuid: row.identifier, dataset: row.dataset } as any,
+                        modified: row.modified,
+                        deleted: row.deleted,
+                    });
                 }
                 else {
                     // add service/additional distribution to current bucket
@@ -226,19 +212,12 @@ export class PostgresUtils extends DatabaseUtils {
                     }
                     // add index document to current bucket
                     else {
-                        // ensure `extras` structure exists in dataset
-                        row.dataset.extras ??= {};
-                        row.dataset.extras.metadata ??= {};
-                        row.dataset.extras.metadata.source ??= {};
-                        // set metadata information
-                        row.dataset.extras.metadata.issued = row.issued;
-                        row.dataset.extras.metadata.modified = row.modified;
-                        row.dataset.extras.metadata.deleted = row.deleted;
-                        // // TODO move - diplanung specific
-                        // row.dataset.extras.metadata.source.source_type = this.getSourceType(row.dataset, row.source);
-                        // // TODO move - diplanung specific
-                        // row.dataset.catalog = catalogs[row.catalog_id];
-                        currentBucket.documents.set(row.id, row.dataset);
+                        currentBucket.documents.set(row.id, {
+                            document: row.dataset,
+                            issued: row.issued,
+                            modified: row.modified,
+                            deleted: row.deleted,
+                        });
                     }
                 }
             }
@@ -254,33 +233,6 @@ export class PostgresUtils extends DatabaseUtils {
         const stopDate = Date.now();
         log.info(`Processed ${numDatasets} datasets and ${numBuckets} buckets`);
         log.info(`Time for PG -> ES push: ${Math.floor((stopDate - startDate)/1000)}s`);
-    }
-
-    /**
-     * Infer source type from source URL.
-     *
-     * @param source
-     * @returns
-     */
-    // TODO move - diplanung specific
-    private getSourceType(dataset: IndexDocument, source: string) {
-        source = source.toLowerCase()
-        if (source.includes('cockpitpro')) {
-            return 'cockpitpro';
-        }
-        if (source.includes('cockpit')) {
-            return 'cockpit';
-        }
-        if (source.includes('beteiligung')) {
-            return 'beteiligungsdb';
-        }
-        if (source.includes('csw')) {
-            return 'csw';
-        }
-        if (source.includes('wfs')) {
-            return 'wfs';
-        }
-        return dataset.extras?.metadata?.source?.source_type ?? source;
     }
 
     /**
@@ -338,6 +290,14 @@ export class PostgresUtils extends DatabaseUtils {
         return (entities[0] as CouplingEntity).service_id != null;
     }
 
+    // DiplanungIndexDocument carries `modified` as a top-level Date, while IndexDocument (used by
+    // every other profile) carries it as an ISO string under `metadata.modified` - normalize both
+    // to a Date so they can be compared regardless of which shape `dataset` is.
+    private static getDatasetModified(dataset: RecordEntity['dataset']): Date {
+        const modified = 'metadata' in dataset ? dataset.metadata?.modified : dataset.modified;
+        return modified ? new Date(modified) : undefined;
+    }
+
     private mergeRecordEntities(entities: RecordEntity[]): RecordEntity[] {
         let entityMap: Map<string, RecordEntity> = new Map();
         entities.forEach(entity => {
@@ -347,7 +307,7 @@ export class PostgresUtils extends DatabaseUtils {
                 entityMap[uid] = entity;
             }
             else {
-                if (entity.dataset.extras.metadata.modified > entityMap[uid].dataset.extras.metadata.modified) {
+                if (PostgresUtils.getDatasetModified(entity.dataset) > PostgresUtils.getDatasetModified(entityMap[uid].dataset)) {
                     entityMap[uid].dataset = entity.dataset;
                 }
                 else {

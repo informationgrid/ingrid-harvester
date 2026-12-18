@@ -27,16 +27,19 @@ import { APPLICATION_NAME, INGRID_META_INDEX } from '../../../../app/constants.j
 import { ElasticsearchCatalog } from '../../../catalog/elasticsearch/elasticsearch.catalog.js';
 import type { CswSettings } from '../../../importer/csw/csw.settings.js';
 import type { ImporterSettings } from '../../../importer/importer.settings.js';
-import type { Bucket, PrioritizedBucket } from '../../../model/bucket.js';
 import type { ImportLogMessage } from '../../../model/import.result.js';
 import type { IndexDocument } from '../../../model/index.document.js';
 import { ElasticsearchFactory } from '../../../persistence/elastic.factory.js';
+import { validateDocument } from '../../../persistence/elastic.validation.js';
 import type { BulkResponse, EsOperation } from '../../../persistence/elastic.utils.js';
+import type { Bucket, BucketDocument } from '../../../model/bucket.js';
 import { ConfigService } from '../../../services/config/ConfigService.js';
 import { camelize, escapeXml } from '../../../utils/misc.utils.js';
 import { ProfileFactoryLoader } from '../../profile.factory.loader.js';
 import { createEsId, generateUuid } from '../ingrid.utils.js';
+import { createIdfForWfs, isCsw, isDeprecatedIngridShape, isWfs, prioritizeAndFilter, resolveCoupling, sortByDocumentId } from './ingrid.bucket.utils.js';
 import type { IngridIndexDocument } from '../model/index.document.js';
+import type { IngridDeprecatedIndexDocument } from '../model/index.document.deprecated.js';
 import { CodelistRepository } from '../utils/codelist.repository.js';
 
 const log = log4js.getLogger(import.meta.filename);
@@ -45,6 +48,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
 
     // private deduplicationMetadata: Map<string, DeduplicationMetadata>;
     private externalUuids: Set<string>;
+    private schema: object | null = null;
     private themeFolders: Map<string, boolean> = new Map<string, boolean>();
 
     /**
@@ -78,6 +82,18 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
      */
     async prepareImport(transactionHandle: any, importerSettings: ImporterSettings, observer: Observer<ImportLogMessage>): Promise<void> {
         await super.prepareImport(transactionHandle, importerSettings, observer);
+        // Schema validation now happens mapper-side, at document-build time (see ingridMapper.
+        // createIndexDocument()), independent of any catalog - each document already carries its own
+        // resolved $schema by the time it gets here. The one exception is the deprecated kinds, which
+        // have no schema files yet and still rely on this catalog's own configured mappingFile. For
+        // an unset or live (non-deprecated) mappingFile, this.schema stays null and the per-op
+        // validation block in importIntoCatalog() below is skipped entirely - which is what lets one
+        // catalog be fed by multiple live-kind datasources (see
+        // specs/feature/9120-indexFormatValidation/spec.md FR-007) without either being rejected by a
+        // schema chosen for just one of them.
+        const mappingFile = this.settings.settings.mappingFile;
+        const schemaName = ProfileFactoryLoader.get().getAvailableIndexMappings().find(o => o.value === mappingFile)?.schemaName;
+        this.schema = schemaName?.endsWith('-deprecated') ? ProfileFactoryLoader.get().getIndexSchema(mappingFile) : null;
 
         await this.prepareCrossIngridDeduplication(observer);
         if (this.useThemeFolders(importerSettings)) {
@@ -91,6 +107,31 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             return ProfileFactoryLoader.get().getPostgresQueries().getModifiedBuckets('zdm');
         }
         return super.getBucketQuery(importerSettings);
+    }
+
+    async importIntoCatalog(operations: EsOperation[]) {
+        let validOps = operations;
+        if (operations?.length && this.schema) {
+            const schemaId = (this.schema as any).$id;
+            validOps = [];
+            for (const op of operations) {
+                if (op.document && ['index', 'create', 'update'].includes(op.operation)) {
+                    // $schema documents the JSON schema used for validation, determined by the mapping selected for this catalog
+                    if (schemaId) {
+                        op.document.$schema = schemaId;
+                    }
+                    const errors = validateDocument(op.document, this.schema);
+                    if (errors.length) {
+                        const msg = `Schema validation failed for ${op._id}: ${errors.join('; ')}`;
+                        log.error(msg);
+                        this.summary.errors.push({ type: 'app', error: msg });
+                        continue;
+                    }
+                }
+                validOps.push(op);
+            }
+        }
+        await super.importIntoCatalog(validOps);
     }
 
     /**
@@ -152,32 +193,37 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
     async processBucket(bucket: Bucket<IndexDocument>, importerSettings: ImporterSettings): Promise<EsOperation[]> {
         let box: EsOperation[] = [];
         // find primary document
-        let { mainDocument, documents } = this.prioritizeAndFilter(bucket);
-        if (!mainDocument) {
+        let { entry, duplicates } = prioritizeAndFilter(bucket);
+        if (!entry?.document) {
             return null;
         }
+        let document = entry.document;
 
         // resolve CSW coupling
-        if (isCsw(mainDocument) && 'capabilities_url' in mainDocument) {
-            for (const [id, service] of bucket.operatingServices) {
-                this.resolveCoupling(mainDocument as IngridIndexDocument, service);
+        if (isCsw(entry)) {
+            for (let service of sortByDocumentId(bucket.operatingServices.values())) {
+                if (isDeprecatedIngridShape(document)) {
+                    this.resolveCouplingDeprecated(document as unknown as IngridDeprecatedIndexDocument, service);
+                }
+                else {
+                    resolveCoupling(document as IngridIndexDocument, service);
+                }
             }
         }
 
         // shortcut - if all documents in the bucket should be deleted, delete the document from ES
-        let deleteDocument = mainDocument.extras.metadata.deleted != null;
-        bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.extras.metadata.deleted != null);
+        let deleteDocument = entry.deleted != null;
+        bucket.documents.forEach(duplicate => deleteDocument &&= duplicate.deleted != null);
         if (deleteDocument) {
-            return [{ operation: 'delete', _index: this.settings.settings.index, _id: mainDocument.uuid }];
+            return [{ operation: 'delete', _index: this.settings.settings.index, _id: createEsId(document) }];
         }
 
         // harvester deduplication
-        for (const [id, duplicate] of documents) {
-            const old_id = createEsId(mainDocument);
-            const duplicate_id = createEsId(duplicate);
-            mainDocument = this.deduplicate(mainDocument, duplicate);
-            const document_id = createEsId(mainDocument);
-            mainDocument.extras.metadata.merged_from.push(duplicate_id);
+        for (let [id, duplicate] of duplicates) {
+            let old_id = createEsId(document);
+            let duplicate_id = createEsId(duplicate.document);
+            document = this.deduplicate(document, duplicate.document);
+            let document_id = createEsId(document);
             // remove dataset with old_id if it differs from the newly created id
             if (old_id != document_id) {
                 box.push({ operation: 'delete', _index: this.settings.settings.index, _id: old_id });
@@ -193,37 +239,42 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         // if (externalDocument) {
         //     // do not add document to index if it exists from another source, or from the same source but newer
         //     // in this case, directly return the box without adding the _index operation
-        //     if (externalDocument.application != 'harvester' || externalDocument.modified >= document.extras.metadata.modified) {
+        //     if (externalDocument.application != 'harvester' || externalDocument.modified >= entry.modified) {
         //         return box;
         //     }
         // }
-        if (this.externalUuids.has(mainDocument.uuid)) {
-            box.push({ operation: 'delete', _index: this.settings.settings.index, _id: createEsId(mainDocument) });
+        if (this.externalUuids.has(createEsId(document))) {
+            box.push({ operation: 'delete', _index: this.settings.settings.index, _id: createEsId(document) });
             return box;
         }
 
         // handle WFS
-        if (isWfs(mainDocument)) {
-            this.createIdfForWfs(mainDocument as IngridIndexDocument, documents as Map<string | number, IngridIndexDocument>);
+        if (isWfs(entry)) {
+            if (isDeprecatedIngridShape(document)) {
+                this.createIdfForWfsDeprecated(document as unknown as IngridDeprecatedIndexDocument, duplicates);
+            }
+            else {
+                createIdfForWfs(document as IngridIndexDocument, duplicates);
+            }
         }
 
-        // add theme ID as parent (only for Geo-MD)
-        if (this.useThemeFolders(importerSettings)) {
-            const ingridMainDocument = mainDocument as IngridIndexDocument;
+        // add theme ID as parent (only for Geo-MD, only in the deprecated InGrid format)
+        if (this.useThemeFolders(importerSettings) && isDeprecatedIngridShape(document)) {
+            const ingridMainDocument = document as unknown as IngridDeprecatedIndexDocument;
             // get theme IDs
             const themes = getDocumentThemes(ingridMainDocument);
             // for services, retrieve the theme from the linked dataset if none is supplied
             if (themes.length == 0 && ingridMainDocument.hierarchylevel == 'service') {
                 for (const linked of bucket.operatingServices.values()) {
                     // TODO: operatingServices is mislabeled and can either hold services (as Distribution) or datasets (as IngridIndexDocument)
-                    const dataset = linked as unknown as IngridIndexDocument;
+                    const dataset = linked as unknown as IngridDeprecatedIndexDocument;
                     if (dataset && dataset.hierarchylevel != 'service') {
                         themes.push(...getDocumentThemes(dataset));
                     }
                 }
             }
             if (themes.length == 0) {
-                log.warn(`No theme found for dataset ${mainDocument.uuid} (${ingridMainDocument.title})`);
+                log.warn(`No theme found for dataset ${ingridMainDocument.uuid} (${ingridMainDocument.title})`);
                 themes.push({ id: '-1', value: 'Nicht zugeordnet' });
             }
             // TODO refactor this to use all theme IDs, not just the first
@@ -235,7 +286,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
             }
         }
 
-        box.push({ operation: 'index', _index: this.settings.settings.index, _id: createEsId(mainDocument), document: mainDocument });
+        box.push({ operation: 'index', _index: this.settings.settings.index, _id: createEsId(document), document });
         return box;
     }
 
@@ -258,46 +309,6 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         return indices;
     }
 
-    private prioritizeAndFilter(bucket: Bucket<IndexDocument>): PrioritizedBucket<IndexDocument> {
-        let mainDocument: IndexDocument;
-        const documents: Map<string | number, IndexDocument> = new Map<string | number, IndexDocument>();
-
-        // Special case for WFS: if bucket contains ONLY WFS documents and there is a feature type document,
-        // it should be the main document.
-        let allWfs = true;
-        let featureTypeDocId: string | number = null;
-
-        for (const [id, document] of bucket.documents) {
-            if (!isWfs(document)) {
-                allWfs = false;
-            }
-            if ((document as any).is_feature_type === true) {
-                featureTypeDocId = id;
-            }
-        }
-
-        if (allWfs && featureTypeDocId !== null) {
-            mainDocument = bucket.documents.get(featureTypeDocId);
-            for (let [id, document] of bucket.documents) {
-                if (id !== featureTypeDocId) {
-                    documents.set(id, document);
-                }
-            }
-        }
-        else {
-            for (let [id, document] of bucket.documents) {
-                if (mainDocument == null) {
-                    mainDocument = document;
-                }
-                else {
-                    documents.set(id, document);
-                }
-            }
-        }
-
-        return { mainDocument, documents };
-    }
-
     /**
      * Deduplicate a dataset against a potential duplicate.
      *
@@ -309,42 +320,45 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         return document;
     }
 
-    private resolveCoupling(document: IngridIndexDocument, additionalDoc: any) {
+    // deprecated-shape (IngridDeprecatedIndexDocument) equivalents of resolveCoupling()/createIdfForWfs()
+    // (ingrid.bucket.utils.ts), ported from the pre-migration catalog (still live on main) - the old shape has no
+    // `ingrid.cross_references`/`references`/`exports.iso`, coupling is expressed instead via
+    // capabilities_url/refering/object_reference and an IDF cross-reference XML fragment built from
+    // t01_object/t011_obj_serv* fields.
+    private resolveCouplingDeprecated(document: IngridDeprecatedIndexDocument, additionalDoc: any) {
         if (!additionalDoc) {
             return;
         }
-
         if (additionalDoc.capabilities_url) {
             document.capabilities_url ??= [];
             document.capabilities_url.push(...additionalDoc.capabilities_url);
         }
-        document.idf = this.addCrossReference(document.idf, additionalDoc);
+        document.idf = this.addCrossReferenceDeprecated(document.idf, additionalDoc);
         if (additionalDoc.hierarchylevel == 'service') {
             // add service information to document (dataset)
             document.refering ??= { object_reference: [] };
             document.refering.object_reference ??= [];
-            document.refering.object_reference.push(this.createObjRef(additionalDoc, "3600"));
+            document.refering.object_reference.push(this.createObjRefDeprecated(additionalDoc, "3600"));
             document.refering_service_uuid ??= [];
-            document.refering_service_uuid.push(additionalDoc.uuid+"@@"+additionalDoc.title+"@@"+additionalDoc.capabilities_url+"@@"+document.t011_obj_geo.datasource_uuid);
+            document.refering_service_uuid.push(additionalDoc.uuid + "@@" + additionalDoc.title + "@@" + additionalDoc.capabilities_url + "@@" + document.t011_obj_geo?.datasource_uuid);
         }
         else {
             // add dataset information to document (service)
             document.object_reference ??= [];
-            document.object_reference.push(this.createObjRef(additionalDoc, "3345"));
+            document.object_reference.push(this.createObjRefDeprecated(additionalDoc, "3345"));
             if (!document.object_reference.some(obj_ref => obj_ref.special_ref == "3600")) {
-                document.object_reference.push(this.createObjRef(additionalDoc, "3600", true));
+                document.object_reference.push(this.createObjRefDeprecated(additionalDoc, "3600", true));
             }
         }
     }
 
-    private addCrossReference(idf: string, additionalDoc: IngridIndexDocument): string {
+    private addCrossReferenceDeprecated(idf: string, additionalDoc: any): string {
         let direction = additionalDoc.hierarchylevel == 'service' ? 'IN' : 'OUT';
-        // let objectType = additionalDoc.hierarchylevel == 'service' ? 3 : 1;
         let crossReference = escapeIdf`
 <idf:crossReference direction="${direction}" orig-uuid="${additionalDoc.uuid}" uuid="${additionalDoc.uuid}">
     <idf:objectName>${additionalDoc.title}</idf:objectName>
     <idf:attachedToField entry-id="3600" list-id="2000">Gekoppelte Daten</idf:attachedToField>
-    <idf:objectType>${additionalDoc.t01_object.obj_class}</idf:objectType>
+    <idf:objectType>${additionalDoc.t01_object?.obj_class}</idf:objectType>
     <idf:description>${additionalDoc.summary}</idf:description>`;
         if (additionalDoc.hierarchylevel == 'service') {
             let idx = additionalDoc.t011_obj_serv_operation?.findIndex(op => op.name?.toLowerCase() == 'getcapabilities');
@@ -366,10 +380,10 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         }
         crossReference += `
 </idf:crossReference>`;
-        return idf.replace('</idf:idfMdMetadata>', `${crossReference}\n</idf:idfMdMetadata>`);
+        return idf?.replace('</idf:idfMdMetadata>', `${crossReference}\n</idf:idfMdMetadata>`);
     }
 
-    private createObjRef(doc: IngridIndexDocument, special_ref: string, skeletonOnly: boolean = false) {
+    private createObjRefDeprecated(doc: any, special_ref: string, skeletonOnly: boolean = false) {
         return {
             obj_uuid: doc.uuid,
             obj_to_uuid: doc.uuid,
@@ -382,15 +396,15 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         }
     }
 
-    private createIdfForWfs(document: IngridIndexDocument, duplicates: Map<string | number, IngridIndexDocument>) {
-        // create idf
+    private createIdfForWfsDeprecated(document: IngridDeprecatedIndexDocument, duplicates: Map<string | number, BucketDocument<IndexDocument>>) {
         let features = [];
-        for (let [id, featureDocument] of duplicates) {
+        for (let [id, entry] of duplicates) {
+            let featureDocument = entry.document as unknown as IngridDeprecatedIndexDocument;
             if ((featureDocument as any).is_feature_type === false) {
                 features.push(featureDocument.idf);
             }
         }
-        document.idf = document.idf.replace('<h2>Features:</h2>', '<h2>Features:</h2>\n' + features.join('\n'));
+        document.idf = document?.idf?.replace('<h2>Features:</h2>', '<h2>Features:</h2>\n' + features.join('\n'));
     }
 
     private async prepareCrossIngridDeduplication(observer: Observer<ImportLogMessage>): Promise<void> {
@@ -549,7 +563,7 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
         return themeId;
     }
 
-    private async writeThemeFolder(themeId: string, document: Partial<IngridIndexDocument>, operation: 'create' | 'index'): Promise<BulkResponse> {
+    private async writeThemeFolder(themeId: string, document: Partial<IngridDeprecatedIndexDocument>, operation: 'create' | 'index'): Promise<BulkResponse> {
         return this.elastic.bulkWithIndexName(this.settings.settings.index, null, [
             { [operation]: { _id: themeId } },
             document
@@ -564,14 +578,6 @@ export class IngridElasticsearchCatalog extends ElasticsearchCatalog {
     }
 }
 
-function isCsw(document: IndexDocument): boolean {
-    return document.extras?.metadata?.source?.source_type === 'csw';
-}
-
-function isWfs(document: IndexDocument): boolean {
-    return document.extras?.metadata?.source?.source_type === 'wfs';
-}
-
 function escapeIdf(literals: TemplateStringsArray, ...substitutions: any[]) {
     return literals.reduce((result, literal, i) => {
         const value = substitutions[i];
@@ -580,7 +586,7 @@ function escapeIdf(literals: TemplateStringsArray, ...substitutions: any[]) {
     }, '');
 }
 
-function getDocumentThemes(document: IngridIndexDocument): { id: string, value: string }[] {
+function getDocumentThemes(document: IngridDeprecatedIndexDocument): { id: string, value: string }[] {
     const codelistRepository = CodelistRepository.getInstance();
     return document?.t011_obj_topic_cat
         ?.map(topic => codelistRepository.getById('527', topic?.topic_category, 'de'))
