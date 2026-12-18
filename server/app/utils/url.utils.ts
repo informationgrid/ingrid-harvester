@@ -110,11 +110,12 @@ export class UrlUtils {
         requestConfig.method = 'HEAD';
         requestConfig.resolveWithFullResponse = true;
         requestConfig.timeout ??= 4000;
+        const retries = 1;
 
         let found = false;
         try {
             let delegate = new RequestDelegate(requestConfig);
-            let response: Response = await delegate.doRequest();
+            let response: Response = await delegate.doRequest(retries);
             found = response?.status === 200;
         }
         catch (err) {

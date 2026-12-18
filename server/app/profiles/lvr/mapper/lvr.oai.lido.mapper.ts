@@ -238,7 +238,7 @@ export class LvrOaiLidoMapper extends LvrMapper<OaiMapper> {
         ]);
 
         for (const [portal, displayUrl] of displayUrls.entries()) {
-            if (portal && await UrlUtils.checkUrlWithProtocol({ uri: displayUrl })) {
+            if (portal && await UrlUtils.checkUrlWithProtocol({ uri: displayUrl, timeout: 2000 })) {
                 return {
                     id: portal,
                     display_url: displayUrl
