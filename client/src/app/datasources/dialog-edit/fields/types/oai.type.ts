@@ -75,6 +75,23 @@ export abstract class OaiType {
                   },
                 ],
               },
+              {
+                fieldGroupClassName: "ingrid-row",
+                fieldGroup: [
+                  {
+                    key: "maxConcurrent",
+                    type: "input",
+                    className: "ingrid-col-10 ingrid-col-md-auto",
+                    defaultValue: 4,
+                    props: {
+                      label: "Anzahl paralleler Abfragen",
+                      type: "number",
+                      required: true,
+                      min: 1,
+                    },
+                  },
+                ],
+              },
             ],
           },
           {

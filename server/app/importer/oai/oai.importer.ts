@@ -124,29 +124,35 @@ export class OaiImporter extends Importer<OaiSettings> {
     }
 
     async extractRecords(xml: Document, harvestTime) {
+        // import mapper class before parallel processing (dynamic import based on metadataPrefix)
+        if (!this.OaiMapper) {
+            this.OaiMapper = (await import(`./${this.settings.metadataPrefix}/oai.mapper.js`)).OaiMapper;
+        }
+
         let promises = [];
         let records: HTMLCollectionOf<Element> = xml.getElementsByTagName('record');
+        const recordArray = Array.from(records);
 
-        for (let i = 0; i < records.length; i++) {
+        await this.runInParallel(recordArray, async (recordElem, i) => {
             this.summary.numDocs++;
-            let header = records[i].getElementsByTagName('header').item(0);
+            let header = recordElem.getElementsByTagName('header').item(0);
             const uuid = MiscUtils.substringAfterLast((xpath.useNamespaces(this.xpaths.prefixMap)(this.xpaths.idElem, header, true) as Node)?.textContent, ':', true);
 
             let isDeleted: boolean = header.attributes.getNamedItem('status')?.textContent == 'deleted';
             if (!this.filterUtils.isIdAllowed(uuid) || isDeleted) {
                 this.summary.skippedDocs.push(uuid);
-                continue;
+                return;
             }
-            let record = records[i].getElementsByTagNameNS(this.xpaths.nsPrefix, this.xpaths.mdRoot).item(0);
+            let record = recordElem.getElementsByTagNameNS(this.xpaths.nsPrefix, this.xpaths.mdRoot).item(0);
 
             if (log.isDebugEnabled()) {
-                log.debug(`Import document ${i + 1} from ${records.length}`);
+                log.debug(`Import document ${i + 1} from ${recordArray.length}`);
             }
             if (logRequest.isDebugEnabled()) {
                 logRequest.debug("Record content: ", record.toString());
             }
 
-            let mapper = await this.getMapper(this.settings, header, record, harvestTime, this.summary);
+            let mapper = this.getMapper(this.settings, header, record, harvestTime, this.summary);
             let documentFactory = ProfileFactoryLoader.get().getDocumentFactory(mapper);
 
             let doc: IndexDocument;
@@ -173,14 +179,12 @@ export class OaiImporter extends Importer<OaiSettings> {
                 this.summary.skippedDocs.push(uuid);
             }
             this.observer.next(this.summary.msgRunning(++this.numIndexDocs, this.totalRecords, this.getDownloadMessage()));
-        }
+        });
+
         await Promise.allSettled(promises).catch(err => log.error('Error indexing OAI record', err));
     }
 
-    async getMapper(settings, header, record, harvestTime, summary) {
-        if (!this.OaiMapper) {
-            this.OaiMapper = (await import(`./${this.settings.metadataPrefix}/oai.mapper.js`)).OaiMapper;
-        }
+    getMapper(settings, header, record, harvestTime, summary) {
         return new this.OaiMapper(settings, header, record, harvestTime, summary);
     }
 
